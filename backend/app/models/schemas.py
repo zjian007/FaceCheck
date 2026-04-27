@@ -1,0 +1,83 @@
+"""
+Pydantic models defining the contract between Claude Vision, the backend,
+and the frontend. The `Analysis` schema is also the JSON shape we ask Claude
+to produce (see backend/app/prompts/facial_analyst.md).
+"""
+from __future__ import annotations
+
+from datetime import date as Date
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+# ---------- Building blocks ----------
+
+Severity = Literal["mild", "moderate", "severe"]
+
+
+class Signal(BaseModel):
+    """A single observed facial signal."""
+
+    label: str = Field(
+        ...,
+        description=(
+            "Short slug for the signal, e.g. 'eye_redness', 'eye_bags', "
+            "'pallor', 'sunken_cheeks', 'skin_texture_change'."
+        ),
+    )
+    region: Literal[
+        "eyes", "periorbital", "cheeks", "skin", "lips", "forehead", "jaw", "general"
+    ] = Field(..., description="Facial region where the signal is observed.")
+    severity: Severity = Field(..., description="Mild / moderate / severe.")
+    note: str = Field(
+        ..., description="One-sentence human-readable description of what was observed."
+    )
+
+
+class Recommendation(BaseModel):
+    priority: Literal["low", "medium", "high"]
+    action: str = Field(..., description="Concrete action, e.g. 'sleep ≥ 8h tonight'.")
+
+
+class Analysis(BaseModel):
+    """The structured response returned by the AI agent."""
+
+    score: float = Field(..., ge=1.0, le=10.0, description="Health Risk Score 1–10.")
+    signals: list[Signal] = Field(default_factory=list)
+    reasoning: str = Field(
+        ...,
+        description=(
+            "2–4 sentence explanation of how the score was derived from the signals."
+        ),
+    )
+    recommendations: list[Recommendation] = Field(default_factory=list)
+
+
+# ---------- API responses ----------
+
+class HealthResponse(BaseModel):
+    status: Literal["ok"]
+    model: str
+    alert_threshold: float
+
+
+class Alert(BaseModel):
+    triggered: bool
+    reason: str = Field(default="")
+    severity: Literal["info", "warn", "alert"] = "info"
+
+
+class AnalyzeResponse(BaseModel):
+    analysis: Analysis
+    alert: Alert
+
+
+class HistoryEntry(BaseModel):
+    date: Date
+    score: float
+    signals: list[str] = Field(default_factory=list)
+
+
+class HistoryResponse(BaseModel):
+    entries: list[HistoryEntry]
