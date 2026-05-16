@@ -3,10 +3,15 @@
 # autodetection guessing right.
 
 [phases.setup]
-nixPkgs = ["python312", "gcc", "pip"]
+# Use python312 and gcc. Don't list a top-level "pip" package (it doesn't exist
+# in nixpkgs). We'll bootstrap pip during the install phase using Python's
+# ensurepip and then call it with `python -m pip` which is reliable.
+nixPkgs = ["python312", "gcc"]
 
 [phases.install]
-cmds = ["python -m pip install --upgrade pip && python -m pip install -r requirements.txt"]
+# Try to bootstrap pip (works if the Python build includes ensurepip), then
+# upgrade pip and install requirements using python -m pip.
+cmds = ["python -m ensurepip --upgrade || true && python -m pip install --upgrade pip && python -m pip install -r requirements.txt"]
 
 [start]
 cmd = "uvicorn app.main:app --host 0.0.0.0 --port $PORT"
