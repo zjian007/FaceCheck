@@ -3,21 +3,10 @@
 # autodetection guessing right.
 
 [phases.setup]
-# Use a fuller Python build that is more likely to include pip/ensurepip.
-# If this package name exists in the pinned nixpkgs, it will provide a
-# complete Python runtime; otherwise the install-phase fallback still works.
 nixPkgs = ["python312Full", "gcc"]
 
 [phases.install]
-# Try a few ways to get pip available:
-# 1) If Nixpacks created a pinned nixpkgs file under .nixpacks/, try to
-#    install pip/setuptools/wheel from python312Packages with nix-env.
-# 2) Try python -m ensurepip.
-# 3) If that fails, fetch get-pip.py via Python and run it (network permitting).
-# Finally, use python -m pip to upgrade pip and install requirements.
-cmds = [
-  "set -e; pkgs_file=$(ls .nixpacks/nixpkgs-*.nix 2>/dev/null | head -n1) || true; if [ -n \"$pkgs_file\" ]; then nix-env -f \"$pkgs_file\" -iA python312Packages.pip python312Packages.setuptools python312Packages.wheel || true; fi; python -m ensurepip --upgrade || python -c 'import urllib.request;open(\"get-pip.py\",\"wb\").write(urllib.request.urlopen(\"https://bootstrap.pypa.io/get-pip.py\").read())' && python get-pip.py --upgrade pip || true; python -m pip install --upgrade pip || true; python -m pip install -r requirements.txt"
-]
+cmds = ["pip install --upgrade pip && pip install -r requirements.txt"]
 
 [start]
 cmd = "uvicorn app.main:app --host 0.0.0.0 --port $PORT"
