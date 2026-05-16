@@ -32,6 +32,28 @@ def test_health_endpoint() -> None:
     assert body["status"] == "ok"
 
 
+def test_disclaimer_endpoint_serves_canonical_text() -> None:
+    """The frontend depends on this shape; treat as a contract test."""
+    r = client.get("/disclaimer")
+    assert r.status_code == 200
+    body = r.json()
+    for key in (
+        "medical_short",
+        "medical_long",
+        "privacy_short",
+        "privacy_long",
+        "version",
+    ):
+        assert key in body, f"missing field: {key}"
+        assert body[key], f"empty field: {key}"
+    # The medical disclaimer must be unambiguous about not being a
+    # medical device — required for public deployment.
+    assert "NOT a medical device" in body["medical_short"]
+    # Privacy text must call out that we don't save the image.
+    privacy = body["privacy_short"].lower()
+    assert "not saved" in privacy or "not stored" in privacy
+
+
 # ---- Trend ----
 # detect_trend is now async (agentic path with deterministic fallback). In the
 # test environment ANTHROPIC_API_KEY is unset, so these calls take the

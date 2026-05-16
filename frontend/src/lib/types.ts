@@ -65,6 +65,14 @@ export interface HealthResponse {
   alert_threshold: number;
 }
 
+export interface DisclaimerResponse {
+  medical_short: string;
+  medical_long: string;
+  privacy_short: string;
+  privacy_long: string;
+  version: string;
+}
+
 /**
  * Score zones (mirror of the wireframes color spec).
  */

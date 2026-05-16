@@ -56,6 +56,10 @@ export default function Result({
         >
           <p className="font-semibold capitalize">{alert.severity} alert</p>
           <p>{alert.reason}</p>
+          <p className="mt-2 text-xs italic opacity-80">
+            Supportive signal only — not a medical diagnosis. If symptoms
+            persist or worsen, please consult a healthcare professional.
+          </p>
         </div>
       )}
 
@@ -78,6 +82,9 @@ export default function Result({
             <div className="mt-1 text-sm font-medium uppercase tracking-wide">
               {ZONE_LABEL[zone]}
             </div>
+            <p className="mt-2 text-center text-[11px] text-slate-500">
+              Informational only — not a medical diagnosis.
+            </p>
           </div>
         </div>
       </div>

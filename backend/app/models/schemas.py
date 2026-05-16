@@ -81,3 +81,19 @@ class HistoryEntry(BaseModel):
 
 class HistoryResponse(BaseModel):
     entries: list[HistoryEntry]
+
+
+# ---------- Disclaimer ----------
+
+class DisclaimerResponse(BaseModel):
+    """Canonical medical + privacy disclaimer text.
+
+    Fetched by the frontend on app load so a single source of truth (the
+    backend) governs what users see. See backend/app/disclaimer.py.
+    """
+
+    medical_short: str = Field(..., description="One-sentence medical disclaimer.")
+    medical_long: str = Field(..., description="Full medical disclaimer.")
+    privacy_short: str = Field(..., description="One-sentence privacy notice.")
+    privacy_long: str = Field(..., description="Full privacy notice.")
+    version: str = Field(..., description="Policy version (date string).")

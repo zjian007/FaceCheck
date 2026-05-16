@@ -8,6 +8,7 @@
  */
 import type {
   AnalyzeResponse,
+  DisclaimerResponse,
   HealthResponse,
   HistoryResponse,
 } from "./types";
@@ -45,6 +46,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   health: () => request<HealthResponse>("/health"),
+
+  disclaimer: () => request<DisclaimerResponse>("/disclaimer"),
 
   analyze: (photo: Blob) => {
     const fd = new FormData();

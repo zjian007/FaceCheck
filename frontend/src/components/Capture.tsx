@@ -231,7 +231,10 @@ export default function Capture() {
         />
 
         <p className="mt-4 text-xs text-slate-500">
-          Your photo is analyzed in real time and not stored on the server.
+          Your selfie is sent to Anthropic's Claude API for one-time
+          analysis and is <strong>not saved</strong> on our server. Only
+          your score, signal labels, and the date are stored. See the
+          footer for details.
         </p>
       </div>
 
