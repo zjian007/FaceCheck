@@ -16,14 +16,7 @@ nixPkgs = ["python312Full", "gcc"]
 # 3) If that fails, fetch get-pip.py via Python and run it (network permitting).
 # Finally, use python -m pip to upgrade pip and install requirements.
 cmds = [
-  "set -e; \
-   pkgs_file=$(ls .nixpacks/nixpkgs-*.nix 2>/dev/null | head -n1) || true; \
-   if [ -n \"$pkgs_file\" ]; then \
-     nix-env -f \"$pkgs_file\" -iA python312Packages.pip python312Packages.setuptools python312Packages.wheel || true; \
-   fi; \
-   python -m ensurepip --upgrade || python -c 'import urllib.request;open(\"get-pip.py\",\"wb\").write(urllib.request.urlopen(\"https://bootstrap.pypa.io/get-pip.py\").read())' && python get-pip.py --upgrade pip || true; \
-   python -m pip install --upgrade pip || true; \
-   python -m pip install -r requirements.txt"
+  "set -e; pkgs_file=$(ls .nixpacks/nixpkgs-*.nix 2>/dev/null | head -n1) || true; if [ -n \"$pkgs_file\" ]; then nix-env -f \"$pkgs_file\" -iA python312Packages.pip python312Packages.setuptools python312Packages.wheel || true; fi; python -m ensurepip --upgrade || python -c 'import urllib.request;open(\"get-pip.py\",\"wb\").write(urllib.request.urlopen(\"https://bootstrap.pypa.io/get-pip.py\").read())' && python get-pip.py --upgrade pip || true; python -m pip install --upgrade pip || true; python -m pip install -r requirements.txt"
 ]
 
 [start]
