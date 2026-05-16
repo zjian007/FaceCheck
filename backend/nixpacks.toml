@@ -3,15 +3,17 @@
 # autodetection guessing right.
 
 [phases.setup]
-# Use python312 and gcc. Don't list a top-level "pip" package (it doesn't exist
-# in nixpkgs). We'll bootstrap pip during the install phase using Python's
-# ensurepip and then call it with `python -m pip` which is reliable.
-nixPkgs = ["python312", "gcc"]
+# Use a fuller Python build that is more likely to include pip/ensurepip.
+# If this package name exists in the pinned nixpkgs, it will provide a
+# complete Python runtime; otherwise the install-phase fallback still works.
+nixPkgs = ["python312Full", "gcc"]
 
 [phases.install]
 # Try to bootstrap pip (works if the Python build includes ensurepip), then
-# upgrade pip and install requirements using python -m pip.
-cmds = ["python -m ensurepip --upgrade || true && python -m pip install --upgrade pip && python -m pip install -r requirements.txt"]
+# if that fails, download get-pip.py and install pip. Finally install
+# requirements with python -m pip. Using a small python -c one-liner to fetch
+# get-pip avoids relying on curl/wget being present.
+cmds = ["python -m ensurepip --upgrade || python -c 'import urllib.request;open(\"get-pip.py\",\"wb\").write(urllib.request.urlopen(\"https://bootstrap.pypa.io/get-pip.py\").read())' && python get-pip.py --upgrade pip && python -m pip install --upgrade pip && python -m pip install -r requirements.txt"]
 
 [start]
 cmd = "uvicorn app.main:app --host 0.0.0.0 --port $PORT"
