@@ -33,13 +33,16 @@ def test_health_endpoint() -> None:
 
 
 # ---- Trend ----
+# detect_trend is now async (agentic path with deterministic fallback). In the
+# test environment ANTHROPIC_API_KEY is unset, so these calls take the
+# deterministic fallback — same expected outputs as before.
 
 def test_trend_no_history() -> None:
-    assert detect_trend([]).triggered is False
+    assert asyncio.run(detect_trend([])).triggered is False
 
 
 def test_trend_threshold_alert() -> None:
-    a = detect_trend([{"score": 8.0, "signals": []}])
+    a = asyncio.run(detect_trend([{"score": 8.0, "signals": []}]))
     assert a.triggered is True
     assert a.severity == "alert"
 
@@ -50,7 +53,7 @@ def test_trend_rising_streak() -> None:
         {"score": 5.0, "signals": []},
         {"score": 4.0, "signals": []},
     ]
-    a = detect_trend(history)
+    a = asyncio.run(detect_trend(history))
     assert a.triggered is True
     assert a.severity == "warn"
 

@@ -1,0 +1,42 @@
+%% FaceCheck — system architecture
+%% Renders inline on GitHub: just include this file or paste the body
+%% inside a ```mermaid fence in any Markdown.
+
+flowchart TB
+    %% --- Layer 1: Input ---
+    User(["User"])
+    Browser["<b>Browser — React + Vite (port 5173)</b><br/>Capture · getUserMedia · 512px resize · base64<br/>Result screen · History chart (Chart.js)"]
+    User -- "selfie" --> Browser
+
+    %% --- Layer 2: Analysis ---
+    FastAPI["<b>FastAPI Backend (port 8000)</b><br/>/analyze · /history · /health<br/>vision.py — Claude SDK · stub fallback<br/>Pydantic schemas · uvicorn"]
+    Claude[("<b>Claude Vision API</b><br/>external · claude-sonnet-4-6<br/>JSON: signals · score · reasoning · recs")]
+
+    Browser -- "POST /analyze<br/>multipart · image/jpeg" --> FastAPI
+    FastAPI -- "AnalyzeResponse<br/>{ analysis, alert }" --> Browser
+    FastAPI -- "image" --> Claude
+    Claude -. "structured JSON" .-> FastAPI
+
+    %% --- Layer 3: Agentic Memory ---
+    SQLite[("<b>SQLite — daily_score</b><br/>on_date PK · score · signals<br/>one row per calendar day")]
+    Trend["<b>trend.py</b><br/>7-day rolling avg<br/>3-day consecutive rise<br/>threshold ≥ 7 → alert"]
+    Alert{{"<b>Alert</b><br/>level · message<br/>attached to response"}}
+
+    FastAPI -- "insert_score()" --> SQLite
+    FastAPI -- "get_recent_scores(7)" --> Trend
+    SQLite --> Trend
+    Trend -- "if threshold or rising streak" --> Alert
+    Alert -. "merged into AnalyzeResponse" .-> FastAPI
+
+    %% --- Styling ---
+    classDef external fill:#FFF7ED,stroke:#B45309,stroke-width:2px,stroke-dasharray:5 3,color:#7C2D12;
+    classDef alert    fill:#FEF2F2,stroke:#B91C1C,stroke-width:2px,color:#991B1B;
+    classDef store    fill:#F8FAFC,stroke:#64748B,stroke-width:1.5px,color:#1E2761;
+    classDef core     fill:#FFFFFF,stroke:#1E2761,stroke-width:1.5px,color:#1E2761;
+    classDef actor    fill:#FFFFFF,stroke:#1E2761,stroke-width:1.5px,color:#1E2761;
+
+    class User actor;
+    class Browser,FastAPI,Trend core;
+    class Claude external;
+    class SQLite store;
+    class Alert alert;

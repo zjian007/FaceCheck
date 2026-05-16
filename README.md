@@ -56,7 +56,7 @@ FaceCheck/
 ├── .env.example
 ├── docs/
 │   ├── tech_stack.md           ← Week 1 deliverable
-│   └── literature_review.md    ← Week 1 (next round)
+│   └── wireframes.md           ← Weeks 2-3 deliverable
 ├── backend/                    ← FastAPI app
 │   ├── requirements.txt
 │   ├── app/
@@ -69,9 +69,12 @@ FaceCheck/
 │   │   ├── db/database.py      ← SQLite setup
 │   │   └── prompts/
 │   │       └── facial_analyst.md ← System prompt (iterative)
+│   ├── scripts/
+│   │   └── seed_history.py     ← Dev seeder for the History chart
 │   └── tests/
-└── frontend/                   ← Set up in Week 2–3
-    └── README.md
+└── frontend/                   ← Vite + React + TS + Tailwind
+    ├── package.json
+    └── src/
 ```
 
 ---
@@ -91,8 +94,8 @@ FaceCheck/
 
 | Week | Activity | Deliverable |
 |------|----------|-------------|
-| 1 | Lit review, finalize tech stack, scaffold repo | **Repo + tech stack doc** ← we are here |
-| 2–3 | UI/UX wireframes, photo upload pipeline, Claude Vision integration | Working upload + API call prototype |
+| 1 | Lit review, finalize tech stack, scaffold repo | Repo + tech stack doc |
+| 2–3 | UI/UX wireframes, photo upload pipeline, Claude Vision integration | Working upload + API call prototype ← **we are here** |
 | 4–5 | Prompt engineering, score generation, recommendation engine | Functional analysis module |
 | 6–7 | History storage, trend detection, agentic alerts | Full agentic app |
 | 8 | User testing (5–10 participants) | User testing report |
@@ -100,19 +103,81 @@ FaceCheck/
 
 ---
 
-## Quick Start (will work after backend scaffolding)
+## Quick Start
+
+You need two terminals — one for the FastAPI backend, one for the Vite frontend.
+
+### 1. Backend (FastAPI · port 8000)
+
+macOS / Linux:
 
 ```bash
-# Backend
 cd backend
-python -m venv .venv && source .venv/bin/activate  # Windows: .venv\Scripts\activate
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp ../.env.example ../.env  # then fill in ANTHROPIC_API_KEY
-uvicorn app.main:app --reload
-
-# Health check
-curl http://localhost:8000/health
+cp ../.env.example ../.env       # then fill in ANTHROPIC_API_KEY
+uvicorn app.main:app --reload --port 8000
 ```
+
+Windows (cmd / PowerShell):
+
+```cmd
+cd backend
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+copy ..\.env.example ..\.env
+uvicorn app.main:app --reload --port 8000
+```
+
+Health check: `curl http://localhost:8000/health`
+Interactive API docs: open `http://localhost:8000/docs`.
+
+### 2. Frontend (Vite + React · port 5173)
+
+In a second terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`. The Vite dev server proxies `/api/*` to `http://127.0.0.1:8000`, so as long as both processes are running, the app is fully wired.
+
+> **Camera note:** clicking *Take selfie* uses `getUserMedia`, which requires a secure context. `localhost` counts as secure, so the dev server is fine. If you ever load the app over plain `http://` from another device on your LAN, the browser will refuse the camera and the UI silently falls back to the OS file picker.
+
+### 3. (Optional) Seed dev history
+
+The `daily_score` table stores **one row per calendar day** (latest selfie wins), so the History chart only has a single point until you have used the app for a while. To populate the chart immediately for development, run the seeder from `backend/`:
+
+```cmd
+cd backend
+.venv\Scripts\activate            :: macOS/Linux: source .venv/bin/activate
+python scripts\seed_history.py --days 30
+```
+
+The seeder is idempotent and supports three modes:
+
+| Mode | Command | Behavior |
+|------|---------|----------|
+| **Fresh seed** | `python scripts/seed_history.py --days 30` | Inserts 30 synthetic days. On a clean DB this prints `Seeded 30 new days, overwrote 0, skipped 0`. |
+| **Re-run (idempotent)** | same command again | Skips dates that already exist. Output: `Seeded 0 new days, overwrote 0, skipped 30 (already present)`. Safe to run any time — never overwrites real readings. |
+| **Force overwrite** | `python scripts/seed_history.py --days 30 --force` | Replaces every row in the window with fresh synthetic values. Output: `Seeded 0 new days, overwrote 30, skipped 0`. Useful for resetting to a known fixture. |
+| **Clear window** | `python scripts/seed_history.py --clear --days 30` | Removes seeded rows in the last 30 days but **preserves today's row** (so any real selfie you took today survives). Output: `Cleared N row(s) in window [...]. Today's row (...) was preserved.` |
+| **Clear everything** | `python scripts/seed_history.py --clear --all` | Wipes the entire `daily_score` table, including today. Output: `Cleared N row(s). Table is now empty.` Use this for a full reset before a demo. |
+
+The seed modes never touch today's row, so any real selfie you have already taken today is preserved. Use `--seed N` to vary the synthetic pattern (default `42`, fully reproducible). `--clear` is mutually exclusive with `--force`, and `--all` only takes effect alongside `--clear`.
+
+### 4. Run backend tests
+
+```cmd
+cd backend
+.venv\Scripts\activate
+pytest -q
+```
+
+Expected: `13 passed`.
 
 ---
 

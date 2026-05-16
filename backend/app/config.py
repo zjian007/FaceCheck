@@ -29,7 +29,15 @@ class Settings(BaseSettings):
     cors_origins: str = Field(default="http://localhost:5173,http://localhost:3000")
 
     # --- Storage ---
+    # Local default: file-based SQLite.
     db_path: str = Field(default="./data/facecheck.db")
+    # Production: Railway / any Postgres provider injects this. When set
+    # (and matching a postgres:// or postgresql:// scheme), the DB layer
+    # uses Postgres instead of SQLite. Empty string = SQLite mode.
+    database_url: str = Field(
+        default="",
+        description="Postgres DSN. If set, overrides SQLite. Railway injects this automatically.",
+    )
 
     # --- Agentic thresholds ---
     alert_score_threshold: float = Field(default=7.0)

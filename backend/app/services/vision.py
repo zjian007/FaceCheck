@@ -16,9 +16,11 @@ an opaque 500 to the frontend just because Anthropic had a hiccup.
 """
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import re
+from functools import lru_cache
 from pathlib import Path
 
 from app.config import settings
@@ -36,7 +38,13 @@ USER_INSTRUCTION = (
 )
 
 
+@lru_cache(maxsize=1)
 def _load_system_prompt() -> str:
+    """Read the facial-analyst system prompt once and cache it.
+
+    Cached because the prompt is identical across requests and re-reading
+    from disk per call is wasted I/O.
+    """
     try:
         return PROMPT_PATH.read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -65,55 +73,121 @@ async def analyze_image(image_bytes: bytes) -> Analysis:
     # 3. Real Claude Vision call (with fallback on any error)
     try:
         return await _call_claude(jpeg_bytes, media_type)
+    except _AuthError as exc:
+        logger.error("Claude auth failed (%s); check ANTHROPIC_API_KEY.", exc)
+        return _stub_analysis(reason="Claude auth failed (bad/missing API key).")
+    except _ParseError as exc:
+        logger.error("Claude returned non-JSON or invalid schema: %s", exc)
+        return _stub_analysis(reason=f"Could not parse model response: {exc}")
     except Exception as exc:  # pragma: no cover - exercised via integration
-        logger.exception("Claude Vision call failed; falling back to stub: %s", exc)
+        logger.exception("Claude Vision call failed; falling back to stub.")
         return _stub_analysis(reason=f"Claude call failed: {exc.__class__.__name__}")
 
 
 # ---------------- Real call ----------------
 
+class _AuthError(Exception):
+    """Raised when the Anthropic API rejects the credentials."""
+
+
+class _ParseError(Exception):
+    """Raised when the model response can't be parsed into Analysis."""
+
+
 async def _call_claude(jpeg_bytes: bytes, media_type: str) -> Analysis:
-    import base64
+    """Call Claude Vision with the selfie and return a parsed Analysis.
+
+    Sends the preprocessed JPEG as a base64-encoded image block alongside
+    the system prompt at app/prompts/facial_analyst.md, then parses the
+    model's JSON response into our Analysis pydantic model.
+
+    temperature=0 so the score is as stable as possible across repeat
+    analyses of the same image — we want consistent biomarker scoring,
+    not creative variation.
+    """
+    # Imported lazily so the module still imports cleanly in environments
+    # where the SDK isn't installed (e.g. lint-only CI).
     from anthropic import AsyncAnthropic
+    from anthropic import APIError, AuthenticationError
 
     client = AsyncAnthropic(api_key=settings.anthropic_api_key)
     b64 = base64.standard_b64encode(jpeg_bytes).decode("ascii")
 
-    msg = await client.messages.create(
-        model=settings.claude_model,
-        max_tokens=settings.claude_max_tokens,
-        system=_load_system_prompt(),
-        messages=[
-            {
-                "role": "user",
-                "content": [
-                    {
-                        "type": "image",
-                        "source": {
-                            "type": "base64",
-                            "media_type": media_type,
-                            "data": b64,
-                        },
-                    },
-                    {"type": "text", "text": USER_INSTRUCTION},
-                ],
-            }
-        ],
+    logger.info(
+        "Calling Claude Vision: model=%s image_bytes=%d media_type=%s",
+        settings.claude_model,
+        len(jpeg_bytes),
+        media_type,
     )
 
-    text = "".join(block.text for block in msg.content if getattr(block, "type", "") == "text")
-    payload = _extract_json(text)
-    return Analysis.model_validate(payload)
+    try:
+        msg = await client.messages.create(
+            model=settings.claude_model,
+            max_tokens=settings.claude_max_tokens,
+            temperature=0.0,
+            system=_load_system_prompt(),
+            messages=[
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "image",
+                            "source": {
+                                "type": "base64",
+                                "media_type": media_type,
+                                "data": b64,
+                            },
+                        },
+                        {"type": "text", "text": USER_INSTRUCTION},
+                    ],
+                }
+            ],
+        )
+    except AuthenticationError as exc:
+        raise _AuthError(str(exc)) from exc
+    except APIError:
+        # Bubble up to the generic Exception handler in analyze_image so
+        # network/quota errors aren't mistakenly classified as parse errors.
+        raise
+
+    # Log token usage for cost / perf visibility
+    usage = getattr(msg, "usage", None)
+    if usage is not None:
+        logger.info(
+            "Claude Vision usage: input_tokens=%s output_tokens=%s stop_reason=%s",
+            getattr(usage, "input_tokens", "?"),
+            getattr(usage, "output_tokens", "?"),
+            getattr(msg, "stop_reason", "?"),
+        )
+
+    text = "".join(
+        block.text for block in msg.content if getattr(block, "type", "") == "text"
+    ).strip()
+    if not text:
+        raise _ParseError("Empty text response from model.")
+
+    try:
+        payload = _extract_json(text)
+    except (ValueError, json.JSONDecodeError) as exc:
+        raise _ParseError(f"JSON extraction failed: {exc}") from exc
+
+    if not isinstance(payload, dict):
+        raise _ParseError(f"Expected JSON object, got {type(payload).__name__}.")
+
+    try:
+        return Analysis.model_validate(payload)
+    except Exception as exc:  # pydantic.ValidationError, etc.
+        raise _ParseError(f"Schema validation failed: {exc}") from exc
 
 
 def _extract_json(text: str) -> dict:
-    """Best-effort JSON extraction.
+    """Best-effort JSON extraction from a model response.
 
     The system prompt asks for raw JSON, but models occasionally wrap it
     in code fences or add a leading sentence. We:
       1. Try a direct json.loads.
       2. Strip ```json ... ``` fences.
-      3. Greedily grab the first balanced {...} block.
+      3. Greedily grab the first '{' to the last '}'.
     """
     s = text.strip()
     try:

@@ -65,9 +65,9 @@ async def analyze(
         signals=[s.label for s in analysis.signals],
     )
 
-    # 3. Trend / agentic alert
+    # 3. Trend / agentic alert (LLM-driven with deterministic fallback)
     history = get_recent_scores(days=settings.rolling_window_days)
-    alert = detect_trend(history)
+    alert = await detect_trend(history)
 
     return AnalyzeResponse(analysis=analysis, alert=alert)
 

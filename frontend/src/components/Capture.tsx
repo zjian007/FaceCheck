@@ -1,21 +1,95 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { api, ApiError } from "../lib/api";
 import type { AnalyzeResponse } from "../lib/types";
 import Result from "./Result";
 
-type Mode = "idle" | "submitting" | "done" | "error";
+type Mode = "idle" | "camera" | "submitting" | "done" | "error";
 
 export default function Capture() {
   const navigate = useNavigate();
-  const cameraRef = useRef<HTMLInputElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const fallbackCameraRef = useRef<HTMLInputElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
 
   const [preview, setPreview] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("idle");
   const [error, setError] = useState<string | null>(null);
   const [response, setResponse] = useState<AnalyzeResponse | null>(null);
+
+  // Always release the camera when the component unmounts.
+  useEffect(() => {
+    return () => stopStream();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Attach the live stream after the <video> element is rendered.
+  useEffect(() => {
+    if (mode === "camera" && videoRef.current && streamRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+      void videoRef.current.play();
+    }
+  }, [mode]);
+
+  function stopStream() {
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    if (videoRef.current) videoRef.current.srcObject = null;
+  }
+
+  async function startCamera() {
+    setError(null);
+
+    // Older browsers (or non-HTTPS contexts) -- fall back to native input.
+    if (!navigator.mediaDevices?.getUserMedia) {
+      fallbackCameraRef.current?.click();
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: "user",
+          width: { ideal: 1280 },
+          height: { ideal: 960 },
+        },
+        audio: false,
+      });
+      streamRef.current = stream;
+      setMode("camera");
+    } catch (err) {
+      console.warn("getUserMedia failed:", err);
+      fallbackCameraRef.current?.click();
+    }
+  }
+
+  function cancelCamera() {
+    stopStream();
+    setMode("idle");
+  }
+
+  async function captureFrame() {
+    const video = videoRef.current;
+    if (!video || video.readyState < 2) return;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), "image/jpeg", 0.92)
+    );
+    if (!blob) return;
+
+    stopStream();
+    const file = new File([blob], "selfie.jpg", { type: "image/jpeg" });
+    void submit(file);
+  }
 
   async function submit(file: File) {
     setMode("submitting");
@@ -67,7 +141,15 @@ export default function Capture() {
     <div className="space-y-5">
       <div className="card">
         <div className="aspect-[4/3] w-full overflow-hidden rounded-xl bg-slate-100">
-          {preview ? (
+          {mode === "camera" ? (
+            <video
+              ref={videoRef}
+              autoPlay
+              playsInline
+              muted
+              className="h-full w-full -scale-x-100 object-cover"
+            />
+          ) : preview ? (
             <img
               src={preview}
               alt="Your selfie preview"
@@ -93,28 +175,47 @@ export default function Capture() {
           )}
         </div>
 
-        <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-          <button
-            type="button"
-            className="btn-primary flex-1"
-            disabled={mode === "submitting"}
-            onClick={() => cameraRef.current?.click()}
-          >
-            {mode === "submitting" ? "Analyzing..." : "Take selfie"}
-          </button>
-          <button
-            type="button"
-            className="btn-secondary flex-1"
-            disabled={mode === "submitting"}
-            onClick={() => fileRef.current?.click()}
-          >
-            Upload photo
-          </button>
-        </div>
+        {mode === "camera" ? (
+          <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+            <button
+              type="button"
+              className="btn-primary flex-1"
+              onClick={() => void captureFrame()}
+            >
+              Capture
+            </button>
+            <button
+              type="button"
+              className="btn-secondary flex-1"
+              onClick={cancelCamera}
+            >
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+            <button
+              type="button"
+              className="btn-primary flex-1"
+              disabled={mode === "submitting"}
+              onClick={() => void startCamera()}
+            >
+              {mode === "submitting" ? "Analyzing..." : "Take selfie"}
+            </button>
+            <button
+              type="button"
+              className="btn-secondary flex-1"
+              disabled={mode === "submitting"}
+              onClick={() => fileRef.current?.click()}
+            >
+              Upload photo
+            </button>
+          </div>
+        )}
 
-        {/* Phone: opens front camera. Desktop: opens file picker. */}
+        {/* Fallback only -- used if getUserMedia is unavailable or denied. */}
         <input
-          ref={cameraRef}
+          ref={fallbackCameraRef}
           type="file"
           accept="image/*"
           capture="user"
@@ -145,7 +246,7 @@ export default function Capture() {
           to="/history"
           className="text-sm text-slate-600 underline-offset-2 hover:underline"
         >
-          See history →
+          See history -&gt;
         </Link>
       </div>
     </div>
