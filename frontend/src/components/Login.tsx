@@ -94,6 +94,16 @@ export default function Login() {
           Create one
         </Link>
       </p>
+
+      <p className="border-t border-slate-100 pt-4 text-center text-sm text-slate-500">
+        Just want to try it?{" "}
+        <Link
+          to="/"
+          className="font-medium text-slate-900 underline-offset-2 hover:underline"
+        >
+          Continue as guest
+        </Link>
+      </p>
     </div>
   );
 }

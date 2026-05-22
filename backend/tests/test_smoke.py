@@ -252,6 +252,24 @@ def test_history_is_empty_for_a_new_account() -> None:
     assert r.json()["entries"] == []
 
 
-def test_analyze_requires_auth() -> None:
+def test_analyze_works_as_guest_without_auth() -> None:
+    """Guest mode: /analyze works with no token. The result is a one-off —
+    not persisted — and carries no proactive alert (no history to trend)."""
     files = {"photo": ("selfie.png", _make_png((100, 100)), "image/png")}
-    assert client.post("/analyze", files=files).status_code == 401
+    r = client.post("/analyze", files=files)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert 1.0 <= body["analysis"]["score"] <= 10.0
+    assert body["alert"]["triggered"] is False
+
+
+def test_analyze_rejects_a_bad_token() -> None:
+    """A token that is present but invalid is still a 401 — a stale token
+    must not silently downgrade a signed-in user to guest mode."""
+    files = {"photo": ("selfie.png", _make_png((100, 100)), "image/png")}
+    r = client.post(
+        "/analyze",
+        files=files,
+        headers={"Authorization": "Bearer not-a-real-token"},
+    )
+    assert r.status_code == 401

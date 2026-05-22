@@ -14,6 +14,7 @@ import {
 import { Line } from "react-chartjs-2";
 
 import { api, ApiError } from "../lib/api";
+import { useAuth } from "../lib/auth";
 import type { HistoryEntry } from "../lib/types";
 
 ChartJS.register(
@@ -31,7 +32,49 @@ type LoadState =
   | { kind: "ok"; entries: HistoryEntry[] }
   | { kind: "error"; message: string };
 
+/**
+ * History page. Saved check-ins belong to an account, so guests see a
+ * sign-up prompt instead. Splitting on auth here (rather than inside one
+ * component) keeps each branch's hooks unconditional.
+ */
 export default function History() {
+  const { user } = useAuth();
+  return user ? <SignedInHistory /> : <GuestHistoryNotice />;
+}
+
+/** Shown to guests — history requires an account to persist. */
+function GuestHistoryNotice() {
+  return (
+    <div className="card space-y-4 text-sm text-slate-600">
+      <div>
+        <h2 className="text-base font-semibold text-slate-900">
+          History is saved to your account
+        </h2>
+        <p className="mt-1 leading-relaxed">
+          You're browsing as a guest, so check-ins aren't being saved. Create
+          a free account to track your Health Risk Score day-to-day and see
+          your trends and alerts.
+        </p>
+      </div>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Link to="/register" className="btn-primary flex-1 text-center">
+          Create a free account
+        </Link>
+        <Link to="/login" className="btn-secondary flex-1 text-center">
+          Sign in
+        </Link>
+      </div>
+      <Link
+        to="/"
+        className="block text-slate-600 underline-offset-2 hover:underline"
+      >
+        Back to capture
+      </Link>
+    </div>
+  );
+}
+
+function SignedInHistory() {
   const [state, setState] = useState<LoadState>({ kind: "loading" });
 
   useEffect(() => {

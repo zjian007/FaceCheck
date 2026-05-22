@@ -103,3 +103,26 @@ def get_current_user(
         # Token was valid but the account is gone (deleted / DB reset).
         raise _UNAUTHORIZED
     return user
+
+
+def get_current_user_optional(
+    creds: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+) -> dict | None:
+    """Resolve the user if a token is present, otherwise return ``None``.
+
+    Used by endpoints that support a guest mode (e.g. ``/analyze``):
+
+      * No Authorization header at all  -> ``None`` (genuine guest).
+      * A token that is present but bad -> still raises 401, so a signed-in
+        user with an expired token is told to re-authenticate instead of
+        silently and surprisingly being downgraded to a guest.
+    """
+    if creds is None or not creds.credentials:
+        return None
+
+    user_id = _decode_token(creds.credentials)
+    user = get_user_by_id(user_id)
+    if user is None:
+        # Token was valid but the account is gone (deleted / DB reset).
+        raise _UNAUTHORIZED
+    return user

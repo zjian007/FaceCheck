@@ -1,11 +1,5 @@
-import {
-  Link,
-  Navigate,
-  Outlet,
-  Route,
-  Routes,
-  useNavigate,
-} from "react-router-dom";
+import { type ReactNode } from "react";
+import { Link, Route, Routes, useNavigate } from "react-router-dom";
 
 import Capture from "./components/Capture";
 import { DisclaimerDetails, DisclaimerGate } from "./components/Disclaimer";
@@ -21,15 +15,29 @@ export default function App() {
 
       <main className="flex-1">
         <Routes>
-          {/* Public */}
+          {/* Auth pages */}
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
 
-          {/* Protected — requires a signed-in user + accepted disclaimer */}
-          <Route element={<RequireAuth />}>
-            <Route path="/" element={<Capture />} />
-            <Route path="/history" element={<History />} />
-          </Route>
+          {/* Open to everyone — guests included. Capture works without an
+              account; History shows a sign-up prompt to guests. Both stay
+              behind the medical/privacy disclaimer gate. */}
+          <Route
+            path="/"
+            element={
+              <Gated>
+                <Capture />
+              </Gated>
+            }
+          />
+          <Route
+            path="/history"
+            element={
+              <Gated>
+                <History />
+              </Gated>
+            }
+          />
 
           <Route path="*" element={<NotFound />} />
         </Routes>
@@ -40,14 +48,31 @@ export default function App() {
   );
 }
 
-/** Top bar — shows the signed-in user + sign-out once authenticated. */
+/**
+ * Wrapper for the app's main pages. Waits for any saved token to be
+ * validated (so a returning user isn't briefly shown as a guest), then
+ * applies the disclaimer gate. Does NOT require a signed-in user —
+ * guests are allowed through.
+ */
+function Gated({ children }: { children: ReactNode }) {
+  const { loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="card text-center text-sm text-slate-500">Loading...</div>
+    );
+  }
+  return <DisclaimerGate>{children}</DisclaimerGate>;
+}
+
+/** Top bar — shows the signed-in user, or a sign-in link for guests. */
 function Header() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
   function handleSignOut() {
     logout();
-    navigate("/login");
+    navigate("/");
   }
 
   return (
@@ -55,7 +80,7 @@ function Header() {
       <Link to="/" className="text-xl font-semibold tracking-tight">
         FaceCheck
       </Link>
-      {user && (
+      {user ? (
         <div className="flex items-center gap-3 text-sm">
           <span className="hidden text-slate-500 sm:inline">{user.email}</span>
           <button
@@ -66,31 +91,15 @@ function Header() {
             Sign out
           </button>
         </div>
+      ) : (
+        <Link
+          to="/login"
+          className="text-sm text-slate-600 underline-offset-2 hover:underline"
+        >
+          Sign in
+        </Link>
       )}
     </header>
-  );
-}
-
-/**
- * Gate for protected routes. Waits for the saved token to be validated,
- * then requires a signed-in user, then applies the medical/privacy
- * disclaimer gate before rendering the matched route.
- */
-function RequireAuth() {
-  const { user, loading } = useAuth();
-
-  if (loading) {
-    return (
-      <div className="card text-center text-sm text-slate-500">Loading...</div>
-    );
-  }
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
-  return (
-    <DisclaimerGate>
-      <Outlet />
-    </DisclaimerGate>
   );
 }
 

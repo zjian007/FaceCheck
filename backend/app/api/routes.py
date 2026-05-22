@@ -17,6 +17,7 @@ from fastapi import (
 from app.auth import (
     create_access_token,
     get_current_user,
+    get_current_user_optional,
     hash_password,
     verify_password,
 )
@@ -137,7 +138,7 @@ def me(current_user: Annotated[dict, Depends(get_current_user)]) -> UserPublic:
     status_code=status.HTTP_200_OK,
 )
 async def analyze(
-    current_user: Annotated[dict, Depends(get_current_user)],
+    current_user: Annotated[dict | None, Depends(get_current_user_optional)],
     photo: Annotated[UploadFile, File(description="JPEG/PNG selfie")],
     captured_on: Annotated[
         str | None,
@@ -150,8 +151,13 @@ async def analyze(
     persist the score under the current user, run trend detection, and
     return the result.
 
-    `captured_on` lets the user backfill an older photo: the score is
-    stored against that date instead of today.
+    Guest mode: this endpoint also works with no Authorization header. A
+    guest gets a one-off analysis only — nothing is written to the DB and
+    trend detection is skipped (there is no per-user history to trend).
+    Signing in unlocks saved history and proactive alerts.
+
+    `captured_on` lets a signed-in user backfill an older photo: the score
+    is stored against that date instead of today. It is ignored for guests.
     """
     if photo.content_type not in {"image/jpeg", "image/png"}:
         raise HTTPException(
@@ -195,25 +201,31 @@ async def analyze(
     #    payload to Anthropic's API (see services/vision.py).
     analysis = await analyze_image(image_bytes)
 
-    # 2. Persist — note we extract only the score and signal *labels*, never
-    #    the image or any image-derived embedding. Scoped to this user.
-    insert_score(
-        user_id=current_user["id"],
-        on_date=on_date,
-        score=analysis.score,
-        signals=[s.label for s in analysis.signals],
-    )
-
-    # 3. Trend / agentic alert (LLM-driven with deterministic fallback).
-    #    Only meaningful for a "today" check-in — when backfilling an old
-    #    photo we skip it so the user isn't alerted about a historical date.
-    if is_backfill:
+    # 2. Persist + trend — only for signed-in users. A guest gets a one-off
+    #    result: nothing is stored, and there is no per-user history to
+    #    trend against, so no proactive alert is produced.
+    if current_user is None:
         alert = Alert(triggered=False)
     else:
-        history = get_recent_scores(
-            user_id=current_user["id"], days=settings.rolling_window_days
+        # Persist — note we extract only the score and signal *labels*,
+        # never the image or any image-derived embedding. Scoped to this user.
+        insert_score(
+            user_id=current_user["id"],
+            on_date=on_date,
+            score=analysis.score,
+            signals=[s.label for s in analysis.signals],
         )
-        alert = await detect_trend(history)
+
+        # Trend / agentic alert (LLM-driven with deterministic fallback).
+        # Only meaningful for a "today" check-in — when backfilling an old
+        # photo we skip it so the user isn't alerted about a historical date.
+        if is_backfill:
+            alert = Alert(triggered=False)
+        else:
+            history = get_recent_scores(
+                user_id=current_user["id"], days=settings.rolling_window_days
+            )
+            alert = await detect_trend(history)
 
     # Defense in depth: explicitly drop the reference. Python doesn't
     # guarantee immediate memory zeroing, but this makes the intent

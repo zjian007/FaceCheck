@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { api, ApiError } from "../lib/api";
+import { useAuth } from "../lib/auth";
 import type { AnalyzeResponse } from "../lib/types";
 import Result from "./Result";
 
@@ -19,6 +20,7 @@ function localTodayIso(): string {
 
 export default function Capture() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const fileRef = useRef<HTMLInputElement | null>(null);
   const fallbackCameraRef = useRef<HTMLInputElement | null>(null);
   const backfillFileRef = useRef<HTMLInputElement | null>(null);
@@ -165,6 +167,27 @@ export default function Capture() {
 
   return (
     <div className="space-y-5">
+      {!user && (
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
+          You're using FaceCheck as a <strong>guest</strong> — your result is
+          shown once and <strong>not saved</strong>.{" "}
+          <Link
+            to="/register"
+            className="font-medium text-slate-900 underline-offset-2 hover:underline"
+          >
+            Create a free account
+          </Link>{" "}
+          or{" "}
+          <Link
+            to="/login"
+            className="font-medium text-slate-900 underline-offset-2 hover:underline"
+          >
+            sign in
+          </Link>{" "}
+          to track your Health Risk Score over time.
+        </div>
+      )}
+
       <div className="card">
         <div className="aspect-[4/3] w-full overflow-hidden rounded-xl bg-slate-100">
           {mode === "camera" ? (
@@ -258,14 +281,17 @@ export default function Capture() {
 
         <p className="mt-4 text-xs text-slate-500">
           Your selfie is sent to Anthropic's Claude API for one-time
-          analysis and is <strong>not saved</strong> on our server. Only
-          your score, signal labels, and the date are stored. See the
-          footer for details.
+          analysis and is <strong>not saved</strong> on our server.{" "}
+          {user
+            ? "Only your score, signal labels, and the date are stored."
+            : "As a guest, nothing at all is stored — your result is shown once."}{" "}
+          See the footer for details.
         </p>
       </div>
 
-      {/* Backfill: add a photo from an earlier date to build up history. */}
-      {mode !== "camera" && (
+      {/* Backfill: add a photo from an earlier date to build up history.
+          Signed-in only — backfilling writes to the user's saved history. */}
+      {mode !== "camera" && user && (
         <div className="card space-y-3">
           <div>
             <h2 className="text-sm font-semibold text-slate-900">
