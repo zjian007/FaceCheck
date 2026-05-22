@@ -1,16 +1,13 @@
 # Nixpacks build plan for the FaceCheck frontend on Railway.
-# Builds the Vite + React SPA and serves the static dist/ output with
-# `serve`. `serve` is installed globally during the build so there is no
-# package download at container start.
+# Builds the Vite + React SPA and serves the static dist/ output.
+# `serve` is a devDependency, so `npm ci` installs it into node_modules
+# and `npx serve` resolves it locally at start (no global PATH needed).
 
 [phases.install]
-cmds = [
-  "npm ci",
-  "npm install -g serve",
-]
+cmds = ["npm ci"]
 
 [phases.build]
 cmds = ["npm run build"]
 
 [start]
-cmd = "serve -s dist -l tcp://0.0.0.0:$PORT"
+cmd = "npx serve -s dist -l tcp://0.0.0.0:$PORT"
