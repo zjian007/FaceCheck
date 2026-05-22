@@ -7,10 +7,21 @@ import Result from "./Result";
 
 type Mode = "idle" | "camera" | "submitting" | "done" | "error";
 
+/** Today's date as a local-time 'YYYY-MM-DD' string (for the date input). */
+function localTodayIso(): string {
+  const d = new Date();
+  return (
+    `${d.getFullYear()}-` +
+    `${String(d.getMonth() + 1).padStart(2, "0")}-` +
+    `${String(d.getDate()).padStart(2, "0")}`
+  );
+}
+
 export default function Capture() {
   const navigate = useNavigate();
   const fileRef = useRef<HTMLInputElement | null>(null);
   const fallbackCameraRef = useRef<HTMLInputElement | null>(null);
+  const backfillFileRef = useRef<HTMLInputElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
@@ -18,6 +29,8 @@ export default function Capture() {
   const [mode, setMode] = useState<Mode>("idle");
   const [error, setError] = useState<string | null>(null);
   const [response, setResponse] = useState<AnalyzeResponse | null>(null);
+  // Date for backfilling a historical photo (empty = none chosen yet).
+  const [backfillDate, setBackfillDate] = useState("");
 
   // Always release the camera when the component unmounts.
   useEffect(() => {
@@ -91,12 +104,17 @@ export default function Capture() {
     void submit(file);
   }
 
-  async function submit(file: File) {
+  /**
+   * Send a photo for analysis.
+   * @param capturedOn Optional 'YYYY-MM-DD' — set when backfilling a past
+   *                   photo; omit for a normal "today" check-in.
+   */
+  async function submit(file: File, capturedOn?: string) {
     setMode("submitting");
     setError(null);
     setPreview(URL.createObjectURL(file));
     try {
-      const out = await api.analyze(file);
+      const out = await api.analyze(file, capturedOn);
       setResponse(out);
       setMode("done");
     } catch (e) {
@@ -118,6 +136,12 @@ export default function Capture() {
     e.target.value = "";
   }
 
+  function onPickBackfill(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (file && backfillDate) void submit(file, backfillDate);
+    e.target.value = "";
+  }
+
   function reset() {
     setPreview(null);
     setResponse(null);
@@ -136,6 +160,8 @@ export default function Capture() {
       />
     );
   }
+
+  const busy = mode === "submitting";
 
   return (
     <div className="space-y-5">
@@ -197,15 +223,15 @@ export default function Capture() {
             <button
               type="button"
               className="btn-primary flex-1"
-              disabled={mode === "submitting"}
+              disabled={busy}
               onClick={() => void startCamera()}
             >
-              {mode === "submitting" ? "Analyzing..." : "Take selfie"}
+              {busy ? "Analyzing..." : "Take selfie"}
             </button>
             <button
               type="button"
               className="btn-secondary flex-1"
-              disabled={mode === "submitting"}
+              disabled={busy}
               onClick={() => fileRef.current?.click()}
             >
               Upload photo
@@ -237,6 +263,58 @@ export default function Capture() {
           footer for details.
         </p>
       </div>
+
+      {/* Backfill: add a photo from an earlier date to build up history. */}
+      {mode !== "camera" && (
+        <div className="card space-y-3">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">
+              Add a past photo
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Upload an older selfie and set the date it was taken to fill
+              in your history. One entry per day &mdash; re-uploading the
+              same date replaces it.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+            <div className="flex-1">
+              <label className="label" htmlFor="backfill-date">
+                Date taken
+              </label>
+              <input
+                id="backfill-date"
+                type="date"
+                max={localTodayIso()}
+                className="input"
+                value={backfillDate}
+                disabled={busy}
+                onChange={(e) => setBackfillDate(e.target.value)}
+              />
+            </div>
+            <button
+              type="button"
+              className="btn-secondary sm:flex-none"
+              disabled={busy || !backfillDate}
+              onClick={() => backfillFileRef.current?.click()}
+            >
+              Choose past photo
+            </button>
+          </div>
+          {!backfillDate && (
+            <p className="text-xs text-slate-400">
+              Pick a date first, then choose the photo.
+            </p>
+          )}
+          <input
+            ref={backfillFileRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={onPickBackfill}
+          />
+        </div>
+      )}
 
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">

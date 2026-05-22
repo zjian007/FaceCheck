@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import date as Date
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 
 
 # ---------- Building blocks ----------
@@ -81,6 +81,39 @@ class HistoryEntry(BaseModel):
 
 class HistoryResponse(BaseModel):
     entries: list[HistoryEntry]
+
+
+# ---------- Auth ----------
+
+class RegisterRequest(BaseModel):
+    """Sign-up payload. Password length is bounded by bcrypt's 72-byte limit."""
+
+    email: EmailStr
+    password: str = Field(
+        min_length=8,
+        max_length=72,
+        description="8-72 characters.",
+    )
+
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=72)
+
+
+class UserPublic(BaseModel):
+    """A user as exposed to the client — never includes the password hash."""
+
+    id: int
+    email: str
+
+
+class AuthResponse(BaseModel):
+    """Returned by /auth/register and /auth/login."""
+
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
+    user: UserPublic
 
 
 # ---------- Disclaimer ----------

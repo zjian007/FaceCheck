@@ -145,3 +145,113 @@ def test_analyze_image_falls_back_without_key() -> None:
 def test_stub_includes_reason_when_provided() -> None:
     a = _stub_analysis(reason="boom")
     assert "boom" in a.signals[0].note
+
+
+# ---- Auth ----
+# These run against the throwaway SQLite DB set up by tests/conftest.py.
+
+import uuid
+
+
+def _unique_email() -> str:
+    return f"test_{uuid.uuid4().hex[:12]}@example.com"
+
+
+def _register(password: str = "password123") -> dict:
+    """Register a fresh account and return the parsed AuthResponse body."""
+    email = _unique_email()
+    r = client.post(
+        "/auth/register", json={"email": email, "password": password}
+    )
+    assert r.status_code == 201, r.text
+    body = r.json()
+    body["_email"] = email
+    return body
+
+
+def test_register_returns_token_and_user() -> None:
+    body = _register()
+    assert body["token_type"] == "bearer"
+    assert body["access_token"]
+    assert body["user"]["email"] == body["_email"]
+    assert isinstance(body["user"]["id"], int)
+
+
+def test_register_rejects_duplicate_email() -> None:
+    email = _unique_email()
+    first = client.post(
+        "/auth/register", json={"email": email, "password": "password123"}
+    )
+    assert first.status_code == 201
+    dup = client.post(
+        "/auth/register", json={"email": email, "password": "password123"}
+    )
+    assert dup.status_code == 409
+
+
+def test_register_rejects_short_password() -> None:
+    r = client.post(
+        "/auth/register", json={"email": _unique_email(), "password": "short"}
+    )
+    assert r.status_code == 422  # pydantic min_length validation
+
+
+def test_login_succeeds_with_correct_password() -> None:
+    body = _register()
+    r = client.post(
+        "/auth/login",
+        json={"email": body["_email"], "password": "password123"},
+    )
+    assert r.status_code == 200
+    assert r.json()["access_token"]
+
+
+def test_login_fails_with_wrong_password() -> None:
+    body = _register()
+    r = client.post(
+        "/auth/login",
+        json={"email": body["_email"], "password": "wrong-password"},
+    )
+    assert r.status_code == 401
+
+
+def test_me_requires_a_token() -> None:
+    assert client.get("/auth/me").status_code == 401
+
+
+def test_me_returns_current_user_with_token() -> None:
+    body = _register()
+    r = client.get(
+        "/auth/me",
+        headers={"Authorization": f"Bearer {body['access_token']}"},
+    )
+    assert r.status_code == 200
+    assert r.json()["email"] == body["_email"]
+
+
+def test_me_rejects_a_garbage_token() -> None:
+    r = client.get(
+        "/auth/me", headers={"Authorization": "Bearer not-a-real-token"}
+    )
+    assert r.status_code == 401
+
+
+# ---- Protected routes ----
+
+def test_history_requires_auth() -> None:
+    assert client.get("/history").status_code == 401
+
+
+def test_history_is_empty_for_a_new_account() -> None:
+    body = _register()
+    r = client.get(
+        "/history",
+        headers={"Authorization": f"Bearer {body['access_token']}"},
+    )
+    assert r.status_code == 200
+    assert r.json()["entries"] == []
+
+
+def test_analyze_requires_auth() -> None:
+    files = {"photo": ("selfie.png", _make_png((100, 100)), "image/png")}
+    assert client.post("/analyze", files=files).status_code == 401

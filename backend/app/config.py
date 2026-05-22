@@ -28,6 +28,16 @@ class Settings(BaseSettings):
     port: int = Field(default=8000)
     cors_origins: str = Field(default="http://localhost:5173,http://localhost:3000")
 
+    # --- Auth / JWT ---
+    # HMAC secret used to sign login tokens. The default is for LOCAL DEV
+    # ONLY — production MUST override it via the JWT_SECRET env var, or every
+    # deploy could mint forgeable tokens. Generate one with:
+    #   python -c "import secrets; print(secrets.token_urlsafe(48))"
+    jwt_secret: str = Field(default="dev-insecure-secret-change-me")
+    jwt_algorithm: str = Field(default="HS256")
+    # How long a login stays valid before the user must sign in again.
+    jwt_expire_minutes: int = Field(default=60 * 24 * 7)  # 7 days
+
     # --- Storage ---
     # Local default: file-based SQLite.
     db_path: str = Field(default="./data/facecheck.db")

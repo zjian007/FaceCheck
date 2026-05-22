@@ -46,15 +46,18 @@ PRIVACY_NOTICE_LONG = (
     "server and are not written to disk or to the database.\n"
     "\n"
     "What we keep:\n"
-    "  • The integer Health Risk Score (1–10) for the day.\n"
+    "  • Your account email address and a securely hashed (bcrypt) "
+    "password. We never store the password itself.\n"
+    "  • The Health Risk Score (1–10) for each check-in.\n"
     "  • The signal labels the model identified (e.g. 'eye_bags').\n"
-    "  • The date of the check-in.\n"
+    "  • The date of each check-in. Scores are tied to your account, so "
+    "only you, when signed in, can see your own history.\n"
     "\n"
     "What we do NOT keep:\n"
     "  • The selfie image itself, in any form.\n"
     "  • Biometric identifiers, face embeddings, or any image-derived "
     "templates that could re-identify you.\n"
-    "  • Demographic, contact, or location data.\n"
+    "  • Demographic or location data.\n"
     "\n"
     "You can verify all of this in the open-source code: see "
     "backend/app/api/routes.py and backend/app/db/database.py."
@@ -66,5 +69,5 @@ DISCLAIMER_PAYLOAD = {
     "medical_long": MEDICAL_DISCLAIMER_LONG,
     "privacy_short": PRIVACY_NOTICE_SHORT,
     "privacy_long": PRIVACY_NOTICE_LONG,
-    "version": "2026-05-16",  # bump on substantive policy changes
+    "version": "2026-05-21",  # bump on substantive policy changes
 }

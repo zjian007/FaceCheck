@@ -73,6 +73,19 @@ export interface DisclaimerResponse {
   version: string;
 }
 
+// ---------- Auth ----------
+
+export interface UserPublic {
+  id: number;
+  email: string;
+}
+
+export interface AuthResponse {
+  access_token: string;
+  token_type: "bearer";
+  user: UserPublic;
+}
+
 /**
  * Score zones (mirror of the wireframes color spec).
  */
