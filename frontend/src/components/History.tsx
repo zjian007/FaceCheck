@@ -15,6 +15,7 @@ import { Line } from "react-chartjs-2";
 
 import { api, ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { signalLabel, useI18n } from "../lib/i18n";
 import type { HistoryEntry } from "../lib/types";
 
 ChartJS.register(
@@ -44,37 +45,35 @@ export default function History() {
 
 /** Shown to guests — history requires an account to persist. */
 function GuestHistoryNotice() {
+  const { t } = useI18n();
   return (
     <div className="card space-y-4 text-sm text-slate-600">
       <div>
         <h2 className="text-base font-semibold text-slate-900">
-          History is saved to your account
+          {t("history.guestTitle")}
         </h2>
-        <p className="mt-1 leading-relaxed">
-          You're browsing as a guest, so check-ins aren't being saved. Create
-          a free account to track your Health Risk Score day-to-day and see
-          your trends and alerts.
-        </p>
+        <p className="mt-1 leading-relaxed">{t("history.guestBody")}</p>
       </div>
       <div className="flex flex-col gap-2 sm:flex-row">
         <Link to="/register" className="btn-primary flex-1 text-center">
-          Create a free account
+          {t("history.guestCreate")}
         </Link>
         <Link to="/login" className="btn-secondary flex-1 text-center">
-          Sign in
+          {t("history.guestSignin")}
         </Link>
       </div>
       <Link
         to="/"
         className="block text-slate-600 underline-offset-2 hover:underline"
       >
-        Back to capture
+        {t("common.backToCapture")}
       </Link>
     </div>
   );
 }
 
 function SignedInHistory() {
+  const { t } = useI18n();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
 
   useEffect(() => {
@@ -87,10 +86,10 @@ function SignedInHistory() {
         if (cancelled) return;
         const msg =
           e instanceof ApiError
-            ? `Server error (${e.status}): ${e.message}`
+            ? `${e.status}: ${e.message}`
             : e instanceof Error
               ? e.message
-              : "Unknown error";
+              : "unknown";
         setState({ kind: "error", message: msg });
       }
     })();
@@ -100,13 +99,15 @@ function SignedInHistory() {
   }, []);
 
   if (state.kind === "loading") {
-    return <div className="card text-sm text-slate-500">Loading history...</div>;
+    return (
+      <div className="card text-sm text-slate-500">{t("history.loading")}</div>
+    );
   }
 
   if (state.kind === "error") {
     return (
       <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-        Couldn't load history: {state.message}
+        {t("history.loadError", { message: state.message })}
       </div>
     );
   }
@@ -115,6 +116,9 @@ function SignedInHistory() {
 }
 
 function HistoryView({ entries }: { entries: HistoryEntry[] }) {
+  const { t, lang } = useI18n();
+  const locale = lang === "zh" ? "zh-CN" : "en-US";
+
   // Backend returns most-recent first; chart wants chronological.
   const chrono = useMemo(() => [...entries].reverse(), [entries]);
 
@@ -137,9 +141,9 @@ function HistoryView({ entries }: { entries: HistoryEntry[] }) {
   if (entries.length === 0) {
     return (
       <div className="card space-y-3 text-sm text-slate-600">
-        <p>No check-ins yet. Take your first selfie to start your history.</p>
+        <p>{t("history.empty")}</p>
         <Link to="/" className="text-slate-900 underline">
-          Go to capture →
+          {t("history.goToCapture")}
         </Link>
       </div>
     );
@@ -147,14 +151,14 @@ function HistoryView({ entries }: { entries: HistoryEntry[] }) {
 
   const data = {
     labels: chrono.map((e) =>
-      new Date(e.date).toLocaleDateString(undefined, {
+      new Date(e.date).toLocaleDateString(locale, {
         month: "short",
         day: "numeric",
       })
     ),
     datasets: [
       {
-        label: "Health Risk Score",
+        label: t("history.chartLabel"),
         data: chrono.map((e) => e.score),
         borderColor: "#0f172a",
         backgroundColor: "rgba(15, 23, 42, 0.08)",
@@ -179,7 +183,11 @@ function HistoryView({ entries }: { entries: HistoryEntry[] }) {
             const idx = items[0]?.dataIndex;
             if (idx === undefined) return "";
             const signals = chrono[idx]?.signals ?? [];
-            return signals.length ? `Signals: ${signals.join(", ")}` : "";
+            return signals.length
+              ? t("history.signalsTooltip", {
+                  list: signals.map((s) => signalLabel(s, lang)).join(", "),
+                })
+              : "";
           },
         },
       },
@@ -199,7 +207,7 @@ function HistoryView({ entries }: { entries: HistoryEntry[] }) {
     <div className="space-y-5">
       <section className="card">
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">
-          Last 30 days
+          {t("history.last30")}
         </h2>
         <div className="h-64">
           <Line data={data} options={options} />
@@ -207,12 +215,14 @@ function HistoryView({ entries }: { entries: HistoryEntry[] }) {
         <div className="mt-3 flex flex-wrap gap-2 text-xs">
           {sevenDayAvg !== null && (
             <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-700">
-              7-day avg: <strong>{sevenDayAvg.toFixed(1)}</strong>
+              {t("history.sevenDayAvg")}{" "}
+              <strong>{sevenDayAvg.toFixed(1)}</strong>
             </span>
           )}
           {risingStreak >= 2 && (
             <span className="rounded-full bg-amber-100 px-3 py-1 text-amber-800">
-              Rising streak: <strong>{risingStreak} days</strong>
+              {t("history.risingStreak")}{" "}
+              <strong>{t("history.daysUnit", { n: risingStreak })}</strong>
             </span>
           )}
         </div>
@@ -220,15 +230,17 @@ function HistoryView({ entries }: { entries: HistoryEntry[] }) {
 
       <section className="card">
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">
-          Entries
+          {t("history.entries")}
         </h2>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="text-xs uppercase tracking-wide text-slate-500">
               <tr>
-                <th className="py-2 pr-4 font-medium">Date</th>
-                <th className="py-2 pr-4 font-medium">Score</th>
-                <th className="py-2 font-medium">Top signals</th>
+                <th className="py-2 pr-4 font-medium">{t("history.colDate")}</th>
+                <th className="py-2 pr-4 font-medium">
+                  {t("history.colScore")}
+                </th>
+                <th className="py-2 font-medium">{t("history.colSignals")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -239,7 +251,11 @@ function HistoryView({ entries }: { entries: HistoryEntry[] }) {
                     {e.score.toFixed(1)}
                   </td>
                   <td className="py-2 text-slate-600">
-                    {e.signals.length === 0 ? "-" : e.signals.join(", ")}
+                    {e.signals.length === 0
+                      ? "-"
+                      : e.signals
+                          .map((s) => signalLabel(s, lang))
+                          .join(", ")}
                   </td>
                 </tr>
               ))}
@@ -250,7 +266,7 @@ function HistoryView({ entries }: { entries: HistoryEntry[] }) {
 
       <div>
         <Link to="/" className="btn-secondary w-full">
-          Back to capture
+          {t("common.backToCapture")}
         </Link>
       </div>
     </div>

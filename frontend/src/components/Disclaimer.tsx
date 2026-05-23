@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { api } from "../lib/api";
+import { useI18n } from "../lib/i18n";
 import type { DisclaimerResponse } from "../lib/types";
 
 const ACK_KEY = "facecheck.disclaimer.ack.v1";
@@ -18,8 +19,13 @@ const ACK_KEY = "facecheck.disclaimer.ack.v1";
  *     a medical device and the photo is sent for analysis.
  *  3. A `<DisclaimerDetails />` block (rendered separately) with the long
  *     versions behind <details> for users who want the full text.
+ *
+ * The legal text is fetched in the user's current language, and re-fetched
+ * whenever they switch language. The policy `version` is shared across
+ * languages, so switching language never re-triggers the modal.
  */
 export function DisclaimerGate({ children }: { children: React.ReactNode }) {
+  const { t, lang } = useI18n();
   const [policy, setPolicy] = useState<DisclaimerResponse | null>(null);
   const [acked, setAcked] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -27,10 +33,11 @@ export function DisclaimerGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     api
-      .disclaimer()
+      .disclaimer(lang)
       .then((d) => {
         if (cancelled) return;
         setPolicy(d);
+        setLoadError(null);
         const stored = localStorage.getItem(ACK_KEY);
         // Re-prompt if the backend bumped the policy version.
         setAcked(stored === d.version);
@@ -41,7 +48,7 @@ export function DisclaimerGate({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [lang]);
 
   function accept() {
     if (!policy) return;
@@ -55,10 +62,8 @@ export function DisclaimerGate({ children }: { children: React.ReactNode }) {
     return (
       <>
         <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-          <strong>Notice.</strong> FaceCheck is a research prototype, not a
-          medical device. Output is informational only. Your selfie is sent
-          to Anthropic's Claude API for analysis and is not stored by our
-          server.
+          <strong>{t("disclaimer.noticeLabel")}</strong>{" "}
+          {t("disclaimer.noticeFallback")}
         </div>
         {children}
       </>
@@ -66,16 +71,16 @@ export function DisclaimerGate({ children }: { children: React.ReactNode }) {
   }
 
   if (!policy) {
-    return (
-      <div className="card text-sm text-slate-500">Loading…</div>
-    );
+    return <div className="card text-sm text-slate-500">{t("common.loading")}</div>;
   }
 
   return (
     <>
       {/* Slim permanent strip — visible even after ack. */}
       <div className="mb-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
-        <span className="font-semibold text-slate-800">Not a medical device.</span>{" "}
+        <span className="font-semibold text-slate-800">
+          {t("disclaimer.notDevice")}
+        </span>{" "}
         {policy.medical_short}
       </div>
 
@@ -92,12 +97,12 @@ export function DisclaimerGate({ children }: { children: React.ReactNode }) {
               id="disclaimer-title"
               className="text-lg font-semibold text-slate-900"
             >
-              Before you continue
+              {t("disclaimer.modalTitle")}
             </h2>
 
             <section className="mt-4">
               <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
-                Medical disclaimer
+                {t("disclaimer.medical")}
               </h3>
               <p className="mt-1 text-sm leading-relaxed text-slate-800">
                 {policy.medical_long}
@@ -106,7 +111,7 @@ export function DisclaimerGate({ children }: { children: React.ReactNode }) {
 
             <section className="mt-4">
               <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
-                Privacy
+                {t("disclaimer.privacy")}
               </h3>
               <pre className="mt-1 whitespace-pre-wrap font-sans text-sm leading-relaxed text-slate-800">
                 {policy.privacy_long}
@@ -114,8 +119,7 @@ export function DisclaimerGate({ children }: { children: React.ReactNode }) {
             </section>
 
             <p className="mt-4 text-xs text-slate-500">
-              Policy version {policy.version}. You can reopen this notice
-              any time from the footer.
+              {t("disclaimer.versionNote", { version: policy.version })}
             </p>
 
             <button
@@ -123,7 +127,7 @@ export function DisclaimerGate({ children }: { children: React.ReactNode }) {
               className="btn-primary mt-5 w-full"
               onClick={accept}
             >
-              I understand — continue
+              {t("disclaimer.accept")}
             </button>
           </div>
         </div>
@@ -139,12 +143,13 @@ export function DisclaimerGate({ children }: { children: React.ReactNode }) {
  * so a user can revisit the full policy without clearing storage.
  */
 export function DisclaimerDetails() {
+  const { t, lang } = useI18n();
   const [policy, setPolicy] = useState<DisclaimerResponse | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     api
-      .disclaimer()
+      .disclaimer(lang)
       .then((d) => {
         if (!cancelled) setPolicy(d);
       })
@@ -154,32 +159,32 @@ export function DisclaimerDetails() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [lang]);
 
   if (!policy) return null;
 
   return (
     <details className="mt-2 text-xs text-slate-500">
       <summary className="cursor-pointer select-none underline-offset-2 hover:underline">
-        Medical & privacy details
+        {t("disclaimer.detailsSummary")}
       </summary>
       <div className="mt-2 space-y-3 rounded-lg border border-slate-200 bg-white p-3 text-slate-700">
         <section>
           <h4 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-            Medical disclaimer
+            {t("disclaimer.medical")}
           </h4>
           <p className="mt-1 leading-relaxed">{policy.medical_long}</p>
         </section>
         <section>
           <h4 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-            Privacy
+            {t("disclaimer.privacy")}
           </h4>
           <pre className="mt-1 whitespace-pre-wrap font-sans leading-relaxed">
             {policy.privacy_long}
           </pre>
         </section>
         <p className="text-[11px] text-slate-400">
-          Policy version {policy.version}.
+          {t("disclaimer.versionShort", { version: policy.version })}
         </p>
       </div>
     </details>

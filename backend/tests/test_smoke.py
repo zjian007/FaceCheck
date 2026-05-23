@@ -54,6 +54,25 @@ def test_disclaimer_endpoint_serves_canonical_text() -> None:
     assert "not saved" in privacy or "not stored" in privacy
 
 
+def test_disclaimer_endpoint_serves_chinese() -> None:
+    """?lang=zh returns the Simplified Chinese policy with the same shape."""
+    r = client.get("/disclaimer", params={"lang": "zh"})
+    assert r.status_code == 200
+    body = r.json()
+    for key in (
+        "medical_short",
+        "medical_long",
+        "privacy_short",
+        "privacy_long",
+        "version",
+    ):
+        assert body.get(key), f"missing/empty field: {key}"
+    # Chinese medical text must still flag this is not a medical device.
+    assert "医疗设备" in body["medical_short"]
+    # Privacy text must still say the image is not saved on our server.
+    assert "不会保存" in body["privacy_short"]
+
+
 # ---- Trend ----
 # detect_trend is now async (agentic path with deterministic fallback). In the
 # test environment ANTHROPIC_API_KEY is unset, so these calls take the
@@ -273,3 +292,14 @@ def test_analyze_rejects_a_bad_token() -> None:
         headers={"Authorization": "Bearer not-a-real-token"},
     )
     assert r.status_code == 401
+
+
+def test_analyze_accepts_lang_param() -> None:
+    """/analyze accepts a `lang` form field; 'zh' still returns a valid
+    score. (No API key in tests, so this exercises the localized stub.)"""
+    files = {"photo": ("selfie.png", _make_png((100, 100)), "image/png")}
+    r = client.post("/analyze", files=files, data={"lang": "zh"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert 1.0 <= body["analysis"]["score"] <= 10.0
+    assert body["alert"]["triggered"] is False

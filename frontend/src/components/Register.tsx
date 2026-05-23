@@ -3,9 +3,11 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 
 import { ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { useI18n } from "../lib/i18n";
 
 export default function Register() {
   const { user, register } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState("");
@@ -22,11 +24,11 @@ export default function Register() {
     setError(null);
 
     if (password.length < 8) {
-      setError("Password must be at least 8 characters.");
+      setError(t("register.errShort"));
       return;
     }
     if (password !== confirm) {
-      setError("The two passwords don't match.");
+      setError(t("register.errMismatch"));
       return;
     }
 
@@ -35,10 +37,11 @@ export default function Register() {
       await register(email.trim(), password);
       navigate("/");
     } catch (err) {
+      // 409 = email already registered; anything else is a generic message.
       setError(
-        err instanceof ApiError
-          ? err.message
-          : "Couldn't create your account. Please try again.",
+        err instanceof ApiError && err.status === 409
+          ? t("register.errTaken")
+          : t("register.errGeneric"),
       );
     } finally {
       setBusy(false);
@@ -48,16 +51,14 @@ export default function Register() {
   return (
     <div className="card mx-auto max-w-sm space-y-5">
       <div>
-        <h1 className="text-lg font-semibold">Create your FaceCheck account</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Your scores and history are saved privately to your account.
-        </p>
+        <h1 className="text-lg font-semibold">{t("register.title")}</h1>
+        <p className="mt-1 text-sm text-slate-500">{t("register.subtitle")}</p>
       </div>
 
       <form onSubmit={onSubmit} className="space-y-4">
         <div>
           <label className="label" htmlFor="email">
-            Email
+            {t("register.email")}
           </label>
           <input
             id="email"
@@ -72,7 +73,7 @@ export default function Register() {
 
         <div>
           <label className="label" htmlFor="password">
-            Password
+            {t("register.password")}
           </label>
           <input
             id="password"
@@ -85,12 +86,14 @@ export default function Register() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
-          <p className="mt-1 text-xs text-slate-400">At least 8 characters.</p>
+          <p className="mt-1 text-xs text-slate-400">
+            {t("register.passwordHint")}
+          </p>
         </div>
 
         <div>
           <label className="label" htmlFor="confirm">
-            Confirm password
+            {t("register.confirm")}
           </label>
           <input
             id="confirm"
@@ -112,27 +115,27 @@ export default function Register() {
         )}
 
         <button type="submit" className="btn-primary w-full" disabled={busy}>
-          {busy ? "Creating account..." : "Create account"}
+          {busy ? t("register.submitting") : t("register.submit")}
         </button>
       </form>
 
       <p className="text-center text-sm text-slate-500">
-        Already have an account?{" "}
+        {t("register.haveAccount")}{" "}
         <Link
           to="/login"
           className="font-medium text-slate-900 underline-offset-2 hover:underline"
         >
-          Sign in
+          {t("register.signin")}
         </Link>
       </p>
 
       <p className="border-t border-slate-100 pt-4 text-center text-sm text-slate-500">
-        Just want to try it?{" "}
+        {t("register.tryIt")}{" "}
         <Link
           to="/"
           className="font-medium text-slate-900 underline-offset-2 hover:underline"
         >
-          Continue as guest
+          {t("register.continueGuest")}
         </Link>
       </p>
     </div>

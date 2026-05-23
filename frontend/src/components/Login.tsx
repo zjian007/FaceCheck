@@ -3,9 +3,11 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 
 import { ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { useI18n } from "../lib/i18n";
 
 export default function Login() {
   const { user, login } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState("");
@@ -24,10 +26,11 @@ export default function Login() {
       await login(email.trim(), password);
       navigate("/");
     } catch (err) {
+      // 401 = bad credentials; anything else gets a generic localized message.
       setError(
-        err instanceof ApiError
-          ? err.message
-          : "Couldn't sign in. Please try again.",
+        err instanceof ApiError && err.status === 401
+          ? t("login.errBadCreds")
+          : t("login.errGeneric"),
       );
     } finally {
       setBusy(false);
@@ -37,16 +40,14 @@ export default function Login() {
   return (
     <div className="card mx-auto max-w-sm space-y-5">
       <div>
-        <h1 className="text-lg font-semibold">Sign in to FaceCheck</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Welcome back. Enter your details to continue.
-        </p>
+        <h1 className="text-lg font-semibold">{t("login.title")}</h1>
+        <p className="mt-1 text-sm text-slate-500">{t("login.subtitle")}</p>
       </div>
 
       <form onSubmit={onSubmit} className="space-y-4">
         <div>
           <label className="label" htmlFor="email">
-            Email
+            {t("login.email")}
           </label>
           <input
             id="email"
@@ -61,7 +62,7 @@ export default function Login() {
 
         <div>
           <label className="label" htmlFor="password">
-            Password
+            {t("login.password")}
           </label>
           <input
             id="password"
@@ -81,27 +82,27 @@ export default function Login() {
         )}
 
         <button type="submit" className="btn-primary w-full" disabled={busy}>
-          {busy ? "Signing in..." : "Sign in"}
+          {busy ? t("login.submitting") : t("login.submit")}
         </button>
       </form>
 
       <p className="text-center text-sm text-slate-500">
-        Don't have an account?{" "}
+        {t("login.noAccount")}{" "}
         <Link
           to="/register"
           className="font-medium text-slate-900 underline-offset-2 hover:underline"
         >
-          Create one
+          {t("login.createOne")}
         </Link>
       </p>
 
       <p className="border-t border-slate-100 pt-4 text-center text-sm text-slate-500">
-        Just want to try it?{" "}
+        {t("login.tryIt")}{" "}
         <Link
           to="/"
           className="font-medium text-slate-900 underline-offset-2 hover:underline"
         >
-          Continue as guest
+          {t("login.continueGuest")}
         </Link>
       </p>
     </div>

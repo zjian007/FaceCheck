@@ -31,11 +31,32 @@ logger = logging.getLogger(__name__)
 
 PROMPT_PATH = Path(__file__).resolve().parents[1] / "prompts" / "facial_analyst.md"
 
-USER_INSTRUCTION = (
+_BASE_USER_INSTRUCTION = (
     "Analyze the attached selfie and respond with ONLY a JSON object that "
     "matches the Analysis schema described in the system prompt. Do not "
     "wrap the JSON in markdown code fences. Do not add commentary."
 )
+
+# Appended when the client asks for a Chinese response. The closed-vocabulary
+# `label` slugs and all enum values (region / severity / priority) stay in
+# English on purpose: the backend tracks signal recurrence by slug, so
+# translating them would break trend detection. Only the human-readable free
+# text changes language.
+_ZH_LANGUAGE_INSTRUCTION = (
+    " Write the human-readable free-text fields — every `note`, the "
+    "`reasoning`, and each recommendation's `action` — in Simplified Chinese "
+    "(简体中文). Keep every `label` as the exact English closed-vocabulary "
+    "slug, and keep every `region`, `severity`, and `priority` value as the "
+    "exact English enum string from the schema. If `reasoning` must start "
+    "with the CANNOT_ASSESS: marker, keep that marker in English."
+)
+
+
+def _user_instruction(lang: str) -> str:
+    """Build the per-request user instruction, language-aware."""
+    if lang == "zh":
+        return _BASE_USER_INSTRUCTION + _ZH_LANGUAGE_INSTRUCTION
+    return _BASE_USER_INSTRUCTION
 
 
 @lru_cache(maxsize=1)
@@ -52,8 +73,12 @@ def _load_system_prompt() -> str:
         return ""
 
 
-async def analyze_image(image_bytes: bytes) -> Analysis:
+async def analyze_image(image_bytes: bytes, lang: str = "en") -> Analysis:
     """Run vision analysis on a raw uploaded image.
+
+    `lang` ('en' or 'zh') selects the language of the human-readable output
+    (note / reasoning / recommendation text). Signal slugs and enum values
+    are always English regardless of `lang`.
 
     Always returns a valid Analysis; never raises. On any failure path
     we log and fall back to ``_stub_analysis()``.
@@ -63,25 +88,31 @@ async def analyze_image(image_bytes: bytes) -> Analysis:
         jpeg_bytes, media_type = preprocess(image_bytes)
     except ValueError as exc:
         logger.warning("Image preprocessing failed: %s — returning stub.", exc)
-        return _stub_analysis(reason=f"Could not decode image: {exc}")
+        return _stub_analysis(reason=f"Could not decode image: {exc}", lang=lang)
 
     # 2. No API key → stub
     if not settings.anthropic_api_key:
         logger.info("ANTHROPIC_API_KEY not set — returning stub analysis.")
-        return _stub_analysis()
+        return _stub_analysis(lang=lang)
 
     # 3. Real Claude Vision call (with fallback on any error)
     try:
-        return await _call_claude(jpeg_bytes, media_type)
+        return await _call_claude(jpeg_bytes, media_type, lang)
     except _AuthError as exc:
         logger.error("Claude auth failed (%s); check ANTHROPIC_API_KEY.", exc)
-        return _stub_analysis(reason="Claude auth failed (bad/missing API key).")
+        return _stub_analysis(
+            reason="Claude auth failed (bad/missing API key).", lang=lang
+        )
     except _ParseError as exc:
         logger.error("Claude returned non-JSON or invalid schema: %s", exc)
-        return _stub_analysis(reason=f"Could not parse model response: {exc}")
+        return _stub_analysis(
+            reason=f"Could not parse model response: {exc}", lang=lang
+        )
     except Exception as exc:  # pragma: no cover - exercised via integration
         logger.exception("Claude Vision call failed; falling back to stub.")
-        return _stub_analysis(reason=f"Claude call failed: {exc.__class__.__name__}")
+        return _stub_analysis(
+            reason=f"Claude call failed: {exc.__class__.__name__}", lang=lang
+        )
 
 
 # ---------------- Real call ----------------
@@ -94,7 +125,9 @@ class _ParseError(Exception):
     """Raised when the model response can't be parsed into Analysis."""
 
 
-async def _call_claude(jpeg_bytes: bytes, media_type: str) -> Analysis:
+async def _call_claude(
+    jpeg_bytes: bytes, media_type: str, lang: str = "en"
+) -> Analysis:
     """Call Claude Vision with the selfie and return a parsed Analysis.
 
     Sends the preprocessed JPEG as a base64-encoded image block alongside
@@ -138,7 +171,7 @@ async def _call_claude(jpeg_bytes: bytes, media_type: str) -> Analysis:
                                 "data": b64,
                             },
                         },
-                        {"type": "text", "text": USER_INSTRUCTION},
+                        {"type": "text", "text": _user_instruction(lang)},
                     ],
                 }
             ],
@@ -210,14 +243,38 @@ def _extract_json(text: str) -> dict:
 
 # ---------------- Stub ----------------
 
-def _stub_analysis(reason: str | None = None) -> Analysis:
-    """Neutral mid-range response used when the real call is unavailable."""
-    note = (
-        "Stub response — real Claude Vision integration is not active "
-        "(see services/vision.py)."
-    )
-    if reason:
-        note = f"{note} Detail: {reason}"
+def _stub_analysis(reason: str | None = None, lang: str = "en") -> Analysis:
+    """Neutral mid-range response used when the real call is unavailable.
+
+    Localized so a key-less demo still looks right in both languages. The
+    signal slug / region / severity / priority stay English, matching a
+    real response.
+    """
+    if lang == "zh":
+        note = (
+            "占位响应 —— 真实的 Claude Vision 集成尚未启用"
+            "（见 services/vision.py）。"
+        )
+        if reason:
+            note = f"{note} 详情：{reason}"
+        reasoning = (
+            "占位分析。流程已接通，但视觉模型尚未返回结果；此处返回中性的 "
+            "5/10，以便下游代码（数据库、趋势检测、界面）仍可运行。"
+        )
+        action = "继续每日检查。"
+    else:
+        note = (
+            "Stub response — real Claude Vision integration is not active "
+            "(see services/vision.py)."
+        )
+        if reason:
+            note = f"{note} Detail: {reason}"
+        reasoning = (
+            "Stub analysis. The pipeline is wired up but the vision model is "
+            "not yet returning results; this returns a neutral 5/10 so "
+            "downstream code (DB, trend detection, UI) can be exercised."
+        )
+        action = "Continue daily check-ins."
     return Analysis(
         score=5.0,
         signals=[
@@ -228,12 +285,8 @@ def _stub_analysis(reason: str | None = None) -> Analysis:
                 note=note,
             )
         ],
-        reasoning=(
-            "Stub analysis. The pipeline is wired up but the vision model is "
-            "not yet returning results; this returns a neutral 5/10 so "
-            "downstream code (DB, trend detection, UI) can be exercised."
-        ),
+        reasoning=reasoning,
         recommendations=[
-            Recommendation(priority="low", action="Continue daily check-ins."),
+            Recommendation(priority="low", action=action),
         ],
     )

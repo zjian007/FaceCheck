@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 
 import { api, ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { useI18n } from "../lib/i18n";
 import type { AnalyzeResponse } from "../lib/types";
 import Result from "./Result";
 
@@ -21,6 +22,7 @@ function localTodayIso(): string {
 export default function Capture() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { t, lang } = useI18n();
   const fileRef = useRef<HTMLInputElement | null>(null);
   const fallbackCameraRef = useRef<HTMLInputElement | null>(null);
   const backfillFileRef = useRef<HTMLInputElement | null>(null);
@@ -49,7 +51,7 @@ export default function Capture() {
   }, [mode]);
 
   function stopStream() {
-    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
   }
@@ -116,16 +118,16 @@ export default function Capture() {
     setError(null);
     setPreview(URL.createObjectURL(file));
     try {
-      const out = await api.analyze(file, capturedOn);
+      const out = await api.analyze(file, capturedOn, lang);
       setResponse(out);
       setMode("done");
     } catch (e) {
       const msg =
         e instanceof ApiError
-          ? `Server error (${e.status}): ${e.message}`
+          ? t("error.server", { status: e.status, message: e.message })
           : e instanceof Error
             ? e.message
-            : "Unknown error";
+            : t("error.unknown");
       setError(msg);
       setMode("error");
     }
@@ -169,22 +171,21 @@ export default function Capture() {
     <div className="space-y-5">
       {!user && (
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
-          You're using FaceCheck as a <strong>guest</strong> — your result is
-          shown once and <strong>not saved</strong>.{" "}
+          {t("capture.guestLead")}{" "}
           <Link
             to="/register"
             className="font-medium text-slate-900 underline-offset-2 hover:underline"
           >
-            Create a free account
+            {t("capture.guestCreate")}
           </Link>{" "}
-          or{" "}
+          {t("capture.guestOr")}{" "}
           <Link
             to="/login"
             className="font-medium text-slate-900 underline-offset-2 hover:underline"
           >
-            sign in
+            {t("capture.guestSignin")}
           </Link>{" "}
-          to track your Health Risk Score over time.
+          {t("capture.guestTrack")}
         </div>
       )}
 
@@ -201,7 +202,7 @@ export default function Capture() {
           ) : preview ? (
             <img
               src={preview}
-              alt="Your selfie preview"
+              alt={t("capture.previewAlt")}
               className="h-full w-full object-cover"
             />
           ) : (
@@ -231,14 +232,14 @@ export default function Capture() {
               className="btn-primary flex-1"
               onClick={() => void captureFrame()}
             >
-              Capture
+              {t("capture.capture")}
             </button>
             <button
               type="button"
               className="btn-secondary flex-1"
               onClick={cancelCamera}
             >
-              Cancel
+              {t("capture.cancel")}
             </button>
           </div>
         ) : (
@@ -249,7 +250,7 @@ export default function Capture() {
               disabled={busy}
               onClick={() => void startCamera()}
             >
-              {busy ? "Analyzing..." : "Take selfie"}
+              {busy ? t("capture.analyzing") : t("capture.takeSelfie")}
             </button>
             <button
               type="button"
@@ -257,7 +258,7 @@ export default function Capture() {
               disabled={busy}
               onClick={() => fileRef.current?.click()}
             >
-              Upload photo
+              {t("capture.upload")}
             </button>
           </div>
         )}
@@ -280,12 +281,9 @@ export default function Capture() {
         />
 
         <p className="mt-4 text-xs text-slate-500">
-          Your selfie is sent to Anthropic's Claude API for one-time
-          analysis and is <strong>not saved</strong> on our server.{" "}
-          {user
-            ? "Only your score, signal labels, and the date are stored."
-            : "As a guest, nothing at all is stored — your result is shown once."}{" "}
-          See the footer for details.
+          {t("capture.privacyLead")}{" "}
+          {user ? t("capture.privacyUser") : t("capture.privacyGuest")}{" "}
+          {t("capture.privacyFooter")}
         </p>
       </div>
 
@@ -295,18 +293,16 @@ export default function Capture() {
         <div className="card space-y-3">
           <div>
             <h2 className="text-sm font-semibold text-slate-900">
-              Add a past photo
+              {t("capture.backfillTitle")}
             </h2>
             <p className="mt-1 text-xs text-slate-500">
-              Upload an older selfie and set the date it was taken to fill
-              in your history. One entry per day &mdash; re-uploading the
-              same date replaces it.
+              {t("capture.backfillDesc")}
             </p>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
             <div className="flex-1">
               <label className="label" htmlFor="backfill-date">
-                Date taken
+                {t("capture.backfillDateLabel")}
               </label>
               <input
                 id="backfill-date"
@@ -324,12 +320,12 @@ export default function Capture() {
               disabled={busy || !backfillDate}
               onClick={() => backfillFileRef.current?.click()}
             >
-              Choose past photo
+              {t("capture.backfillChoose")}
             </button>
           </div>
           {!backfillDate && (
             <p className="text-xs text-slate-400">
-              Pick a date first, then choose the photo.
+              {t("capture.backfillPickFirst")}
             </p>
           )}
           <input
@@ -344,7 +340,7 @@ export default function Capture() {
 
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-          <strong>Couldn't analyze the photo.</strong> {error}
+          <strong>{t("capture.errorTitle")}</strong> {error}
         </div>
       )}
 
@@ -353,7 +349,7 @@ export default function Capture() {
           to="/history"
           className="text-sm text-slate-600 underline-offset-2 hover:underline"
         >
-          See history -&gt;
+          {t("capture.seeHistory")}
         </Link>
       </div>
     </div>

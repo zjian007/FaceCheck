@@ -28,7 +28,7 @@ from app.db.database import (
     get_user_by_email,
     insert_score,
 )
-from app.disclaimer import DISCLAIMER_PAYLOAD
+from app.disclaimer import get_disclaimer_payload
 from app.models.schemas import (
     Alert,
     AnalyzeResponse,
@@ -52,15 +52,18 @@ router = APIRouter()
 # ---------------------------------------------------------------------------
 
 @router.get("/disclaimer", response_model=DisclaimerResponse, tags=["meta"])
-def disclaimer() -> DisclaimerResponse:
+def disclaimer(lang: str = "en") -> DisclaimerResponse:
     """Return the canonical medical + privacy disclaimer text.
 
-    The frontend fetches this once on app load and displays the short
-    versions in-banner with the long versions available behind a 'Details'
-    expand. Single source of truth so legal text never drifts between
-    backend, frontend, and docs.
+    The frontend fetches this on app load (and again when the user switches
+    language) and displays the short versions in-banner with the long
+    versions available behind a 'Details' expand. Single source of truth so
+    legal text never drifts between backend, frontend, and docs.
+
+    `lang` selects the language ('en' or 'zh'); unknown values fall back to
+    English.
     """
-    return DisclaimerResponse(**DISCLAIMER_PAYLOAD)
+    return DisclaimerResponse(**get_disclaimer_payload(lang))
 
 
 @router.get("/health", response_model=HealthResponse, tags=["meta"])
@@ -145,6 +148,11 @@ async def analyze(
         Form(description="Optional ISO date (YYYY-MM-DD) for backfilling a "
                          "historical photo. Defaults to today."),
     ] = None,
+    lang: Annotated[
+        str,
+        Form(description="Language for human-readable output ('en' or 'zh'). "
+                         "Signal slugs and enum values stay English."),
+    ] = "en",
 ) -> AnalyzeResponse:
     """
     Accept a selfie, run facial-biomarker analysis via Claude Vision,
@@ -197,9 +205,12 @@ async def analyze(
     # this invariant must be reviewed against backend/app/disclaimer.py.
     # -----------------------------
 
+    # Normalize the requested output language (defensive — defaults to en).
+    lang = lang if lang in {"en", "zh"} else "en"
+
     # 1. Vision analysis — image bytes leave our process only as a base64
     #    payload to Anthropic's API (see services/vision.py).
-    analysis = await analyze_image(image_bytes)
+    analysis = await analyze_image(image_bytes, lang)
 
     # 2. Persist + trend — only for signed-in users. A guest gets a one-off
     #    result: nothing is stored, and there is no per-user history to
@@ -225,7 +236,7 @@ async def analyze(
             history = get_recent_scores(
                 user_id=current_user["id"], days=settings.rolling_window_days
             )
-            alert = await detect_trend(history)
+            alert = await detect_trend(history, lang)
 
     # Defense in depth: explicitly drop the reference. Python doesn't
     # guarantee immediate memory zeroing, but this makes the intent

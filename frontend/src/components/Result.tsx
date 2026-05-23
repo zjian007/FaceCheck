@@ -1,5 +1,6 @@
 import type { AnalyzeResponse, AlertSeverity } from "../lib/types";
 import { zoneFor } from "../lib/types";
+import { regionLabel, signalLabel, useI18n } from "../lib/i18n";
 
 interface Props {
   response: AnalyzeResponse;
@@ -8,22 +9,30 @@ interface Props {
   onViewHistory: () => void;
 }
 
-const ZONE_STYLE: Record<"green" | "yellow" | "red", string> = {
+type Zone = "green" | "yellow" | "red";
+
+const ZONE_STYLE: Record<Zone, string> = {
   green: "bg-emerald-50 text-emerald-700 ring-emerald-200",
   yellow: "bg-amber-50 text-amber-700 ring-amber-200",
   red: "bg-red-50 text-red-700 ring-red-200",
 };
 
-const ZONE_LABEL: Record<"green" | "yellow" | "red", string> = {
-  green: "Healthy range",
-  yellow: "Elevated",
-  red: "High — slow down",
+const ZONE_LABEL_KEY: Record<Zone, string> = {
+  green: "result.zoneGreen",
+  yellow: "result.zoneYellow",
+  red: "result.zoneRed",
 };
 
 const ALERT_STYLE: Record<AlertSeverity, string> = {
   info: "border-blue-200 bg-blue-50 text-blue-800",
   warn: "border-amber-200 bg-amber-50 text-amber-800",
   alert: "border-red-300 bg-red-50 text-red-900",
+};
+
+const ALERT_LABEL_KEY: Record<AlertSeverity, string> = {
+  info: "result.alertInfo",
+  warn: "result.alertWarn",
+  alert: "result.alertAlert",
 };
 
 const SEVERITY_BADGE: Record<"mild" | "moderate" | "severe", string> = {
@@ -44,6 +53,7 @@ export default function Result({
   onReset,
   onViewHistory,
 }: Props) {
+  const { t, lang } = useI18n();
   const { analysis, alert } = response;
   const zone = zoneFor(analysis.score);
 
@@ -54,11 +64,10 @@ export default function Result({
           role="alert"
           className={`rounded-xl border p-4 text-sm ${ALERT_STYLE[alert.severity]}`}
         >
-          <p className="font-semibold capitalize">{alert.severity} alert</p>
+          <p className="font-semibold">{t(ALERT_LABEL_KEY[alert.severity])}</p>
           <p>{alert.reason}</p>
           <p className="mt-2 text-xs italic opacity-80">
-            Supportive signal only — not a medical diagnosis. If symptoms
-            persist or worsen, please consult a healthcare professional.
+            {t("result.alertDisclaimer")}
           </p>
         </div>
       )}
@@ -68,7 +77,7 @@ export default function Result({
           {photoPreview && (
             <img
               src={photoPreview}
-              alt="Submitted selfie"
+              alt={t("result.submittedAlt")}
               className="h-32 w-32 rounded-xl object-cover ring-1 ring-slate-200"
             />
           )}
@@ -80,10 +89,10 @@ export default function Result({
               <span className="text-2xl text-slate-400"> / 10</span>
             </div>
             <div className="mt-1 text-sm font-medium uppercase tracking-wide">
-              {ZONE_LABEL[zone]}
+              {t(ZONE_LABEL_KEY[zone])}
             </div>
             <p className="mt-2 text-center text-[11px] text-slate-500">
-              Informational only — not a medical diagnosis.
+              {t("result.informational")}
             </p>
           </div>
         </div>
@@ -91,7 +100,7 @@ export default function Result({
 
       <section className="card">
         <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
-          Why this score
+          {t("result.why")}
         </h2>
         <p className="text-sm leading-relaxed text-slate-800">
           {analysis.reasoning}
@@ -100,10 +109,10 @@ export default function Result({
 
       <section className="card">
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">
-          Signals
+          {t("result.signals")}
         </h2>
         {analysis.signals.length === 0 ? (
-          <p className="text-sm text-slate-500">No signals reported.</p>
+          <p className="text-sm text-slate-500">{t("result.noSignals")}</p>
         ) : (
           <ul className="divide-y divide-slate-100">
             {analysis.signals.map((s, i) => (
@@ -114,16 +123,18 @@ export default function Result({
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
-                      {s.region}
+                      {regionLabel(s.region, lang)}
                     </span>
-                    <span className="text-sm font-medium">{s.label}</span>
+                    <span className="text-sm font-medium">
+                      {signalLabel(s.label, lang)}
+                    </span>
                   </div>
                   <p className="mt-1 text-sm text-slate-600">{s.note}</p>
                 </div>
                 <span
                   className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${SEVERITY_BADGE[s.severity]}`}
                 >
-                  {s.severity}
+                  {t(`severity.${s.severity}`)}
                 </span>
               </li>
             ))}
@@ -133,11 +144,11 @@ export default function Result({
 
       <section className="card">
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">
-          Recommendations
+          {t("result.recommendations")}
         </h2>
         {analysis.recommendations.length === 0 ? (
           <p className="text-sm text-slate-500">
-            No specific recommendations — keep up your routine.
+            {t("result.noRecommendations")}
           </p>
         ) : (
           <ul className="space-y-2">
@@ -146,7 +157,7 @@ export default function Result({
                 <span
                   className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold uppercase ${PRIORITY_BADGE[r.priority]}`}
                 >
-                  {r.priority}
+                  {t(`priority.${r.priority}`)}
                 </span>
                 <span className="text-slate-800">{r.action}</span>
               </li>
@@ -161,10 +172,10 @@ export default function Result({
           className="btn-primary flex-1"
           onClick={onViewHistory}
         >
-          View history
+          {t("result.viewHistory")}
         </button>
         <button type="button" className="btn-secondary flex-1" onClick={onReset}>
-          New photo
+          {t("result.newPhoto")}
         </button>
       </div>
     </div>

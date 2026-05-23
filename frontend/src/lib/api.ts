@@ -87,7 +87,8 @@ export const api = {
   // --- meta ---
   health: () => request<HealthResponse>("/health"),
 
-  disclaimer: () => request<DisclaimerResponse>("/disclaimer"),
+  disclaimer: (lang = "en") =>
+    request<DisclaimerResponse>(`/disclaimer?lang=${encodeURIComponent(lang)}`),
 
   // --- auth ---
   register: (email: string, password: string) =>
@@ -104,14 +105,17 @@ export const api = {
    * @param photo      The image blob.
    * @param capturedOn Optional ISO date (YYYY-MM-DD) for backfilling a
    *                   historical photo. Omit for a normal "today" check-in.
+   * @param lang       UI language ('en' | 'zh') — the backend writes the
+   *                   human-readable analysis text in this language.
    */
-  analyze: (photo: Blob, capturedOn?: string) => {
+  analyze: (photo: Blob, capturedOn?: string, lang = "en") => {
     const fd = new FormData();
     // The filename matters less than the content-type; backend checks the
     // latter. We pick .jpg unless the blob already declares its type.
     const ext = photo.type === "image/png" ? "png" : "jpg";
     fd.append("photo", photo, `selfie.${ext}`);
     if (capturedOn) fd.append("captured_on", capturedOn);
+    fd.append("lang", lang);
     return request<AnalyzeResponse>("/analyze", { method: "POST", body: fd });
   },
 

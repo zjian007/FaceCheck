@@ -33,31 +33,65 @@ from app.models.schemas import Alert
 logger = logging.getLogger(__name__)
 
 
+# Localized strings for the deterministic rule path. Only the two *triggered*
+# reasons (threshold / rising) are surfaced in the UI; the rest are kept
+# bilingual for completeness.
+_RULE_MESSAGES: dict[str, dict[str, str]] = {
+    "en": {
+        "no_history": "No history yet.",
+        "threshold": (
+            "Today's Health Risk Score ({latest:.1f}) crossed the alert "
+            "threshold of {threshold:.1f}."
+        ),
+        "rising": "Score has risen for {days} consecutive days ({path}).",
+        "no_alert": "No alert conditions met.",
+        "fallback_prefix": "[agentic fallback] ",
+    },
+    "zh": {
+        "no_history": "暂无历史记录。",
+        "threshold": (
+            "今天的健康风险分数（{latest:.1f}）已超过 {threshold:.1f} 的"
+            "提醒阈值。"
+        ),
+        "rising": "分数已连续 {days} 天上升（{path}）。",
+        "no_alert": "未达到任何提醒条件。",
+        "fallback_prefix": "［智能分析回退］",
+    },
+}
+
+
+def _rule_messages(lang: str) -> dict[str, str]:
+    """Return the rule-path message set for ``lang`` (English fallback)."""
+    return _RULE_MESSAGES.get(lang, _RULE_MESSAGES["en"])
+
+
 # ============================================================
 # Public entry point
 # ============================================================
 
-async def detect_trend(history: list[dict]) -> Alert:
+async def detect_trend(history: list[dict], lang: str = "en") -> Alert:
     """Decide whether to raise an alert.
 
     `history` is a list of {date, score, signals} rows, MOST RECENT FIRST.
-    Returns a valid Alert; never raises. If the agentic path fails for any
-    reason it falls back to the deterministic rules.
+    `lang` ('en' or 'zh') selects the language of the human-readable
+    `reason`. Returns a valid Alert; never raises. If the agentic path
+    fails for any reason it falls back to the deterministic rules.
     """
+    msgs = _rule_messages(lang)
     if not history:
-        return Alert(triggered=False, reason="No history yet.", severity="info")
+        return Alert(triggered=False, reason=msgs["no_history"], severity="info")
 
     # No API key -> deterministic rules (also the path used by the test suite)
     if not settings.anthropic_api_key:
-        return _detect_trend_rules(history)
+        return _detect_trend_rules(history, lang)
 
     # Agentic path with deterministic fallback on any error
     try:
-        return await _detect_trend_agentic(history)
+        return await _detect_trend_agentic(history, lang)
     except Exception as exc:  # pragma: no cover - exercised via integration
         logger.exception("Agentic trend detection failed; falling back: %s", exc)
-        rule_decision = _detect_trend_rules(history)
-        rule_decision.reason = f"[agentic fallback] {rule_decision.reason}"
+        rule_decision = _detect_trend_rules(history, lang)
+        rule_decision.reason = f"{msgs['fallback_prefix']}{rule_decision.reason}"
         return rule_decision
 
 
@@ -142,7 +176,23 @@ _TOOLS = [
 ]
 
 
-async def _detect_trend_agentic(history: list[dict]) -> Alert:
+# Appended to the agentic system prompt when a Chinese decision is wanted.
+# The JSON keys and the "severity" enum stay English so parsing is unchanged.
+_ZH_REASON_DIRECTIVE = (
+    '\n\nWrite the "reason" field in Simplified Chinese (简体中文). Keep the '
+    'JSON keys and the "severity" value exactly as the English schema '
+    "specifies."
+)
+
+
+def _agentic_system_prompt(lang: str) -> str:
+    """Return the agentic system prompt, language-aware for the reason text."""
+    if lang == "zh":
+        return _AGENTIC_SYSTEM_PROMPT + _ZH_REASON_DIRECTIVE
+    return _AGENTIC_SYSTEM_PROMPT
+
+
+async def _detect_trend_agentic(history: list[dict], lang: str = "en") -> Alert:
     """Run the agentic loop: prompt -> (tool calls)* -> structured decision."""
     # Lazy import so test envs without the SDK don't choke when we never reach this path.
     from anthropic import AsyncAnthropic
@@ -157,7 +207,7 @@ async def _detect_trend_agentic(history: list[dict]) -> Alert:
         resp = await client.messages.create(
             model=settings.claude_model,
             max_tokens=settings.claude_max_tokens,
-            system=_AGENTIC_SYSTEM_PROMPT,
+            system=_agentic_system_prompt(lang),
             tools=_TOOLS,
             messages=messages,
         )
@@ -295,18 +345,18 @@ def _parse_decision(text: str) -> dict:
 # Deterministic fallback (preserves Week 1 behavior)
 # ============================================================
 
-def _detect_trend_rules(history: list[dict]) -> Alert:
+def _detect_trend_rules(history: list[dict], lang: str = "en") -> Alert:
     """Original rule-based detection. Used in tests and on agentic failure."""
+    msgs = _rule_messages(lang)
     if not history:
-        return Alert(triggered=False, reason="No history yet.", severity="info")
+        return Alert(triggered=False, reason=msgs["no_history"], severity="info")
 
     latest = history[0]["score"]
 
     # Rule 1: absolute threshold
     if latest >= settings.alert_score_threshold:
-        msg = (
-            f"Today's Health Risk Score ({latest:.1f}) crossed the alert "
-            f"threshold of {settings.alert_score_threshold:.1f}."
+        msg = msgs["threshold"].format(
+            latest=latest, threshold=settings.alert_score_threshold
         )
         return Alert(triggered=True, reason=msg, severity="alert")
 
@@ -320,10 +370,7 @@ def _detect_trend_rules(history: list[dict]) -> Alert:
         )
         if rising:
             score_path = " -> ".join(f"{r['score']:.1f}" for r in recent_chrono)
-            msg = (
-                f"Score has risen for {streak_needed} consecutive days "
-                f"({score_path})."
-            )
+            msg = msgs["rising"].format(days=streak_needed, path=score_path)
             return Alert(triggered=True, reason=msg, severity="warn")
 
-    return Alert(triggered=False, reason="No alert conditions met.", severity="info")
+    return Alert(triggered=False, reason=msgs["no_alert"], severity="info")
