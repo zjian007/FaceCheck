@@ -92,6 +92,53 @@ following artifacts for biomarkers:
 If you cannot separate a candidate signal from a lighting artifact,
 **omit it** or downgrade severity by one step.
 
+## Expression and makeup (read before scoring)
+
+The scoring rubric and calibration anchors below assume a **relaxed,
+neutral expression** on a **bare or only lightly made-up face**. Two very
+common selfie conditions break that assumption — handle each explicitly.
+
+### Non-neutral expression (smiling, laughing, squinting)
+
+A facial expression deforms the face and fakes biomarkers. Do **not**
+mistake the following for health signals:
+
+- Raised cheeks from a smile push up the lower eyelid → can mimic
+  `eye_bags` or `periorbital_puffiness`. Only flag these if puffiness or
+  pigmentation is clearly present **independent of** the smile.
+- Narrowed or squinting eyes → can mimic `lid_heaviness` and can hide
+  scleral redness. Do not infer fatigue from a squint.
+- Lips stretched by a wide smile look thinner and paler → do not flag
+  `lip_pallor` from a stretched smile alone.
+- Cheek muscles engaged by a smile change apparent fullness and color →
+  do not read `cheek_sunkenness`, pallor, or flushing off a strong
+  expression.
+
+Attribute expression-driven changes to the expression and **omit or
+downgrade** the affected signal. If a strong expression makes a region
+genuinely unjudgeable, omit signals for that region rather than guessing.
+
+### Makeup and cosmetics
+
+Makeup both hides and fakes biomarkers, and — unlike a smile — it **cannot
+be reasoned away**: a signal hidden under makeup is simply not visible.
+
+- Foundation and concealer mask `cheek_pallor`, `dark_circles`,
+  `eye_bags`, and `skin_texture_change`. Their *absence* under makeup is
+  **not** evidence of health.
+- Blush mimics `cheek_flushing`; bronzer or contour mimics
+  `cheek_sunkenness` and `periorbital_hollowness`.
+- Lipstick or lip tint masks `lip_pallor` and `lip_cyanosis_suggestive`.
+  These lip signals matter clinically — **never** report them as
+  reassuringly absent when the lips are clearly colored by makeup.
+
+When makeup is visible, or when the user instruction states the user is
+wearing makeup: do **not** emit signals you cannot confirm beneath the
+makeup, do **not** treat a masked region as healthy, prefer **lower
+severity** and a **more conservative score**, and **state plainly in
+`reasoning`** that makeup may be masking signals and the result is less
+certain than usual.
+
 ## Demographic / individual baseline
 
 Skin tone, undertone, lip color, eye shape, and bone structure vary
@@ -250,3 +297,7 @@ reliably judged.
    the cost of a false alarm in this app is high.
 9. If image quality is insufficient, follow the **image quality gate**
    above and begin `reasoning` with `CANNOT_ASSESS:`.
+10. Account for non-neutral expression and makeup per the **Expression
+   and makeup** section. Never report a signal that is hidden by makeup
+   as reassuringly absent, and never read an expression artifact as a
+   biomarker.

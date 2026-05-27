@@ -52,11 +52,28 @@ _ZH_LANGUAGE_INSTRUCTION = (
 )
 
 
-def _user_instruction(lang: str) -> str:
-    """Build the per-request user instruction, language-aware."""
+# Appended when the user has indicated they are wearing makeup. Makeup hides
+# and fakes biomarkers and cannot be reversed, so we tell the model to stay
+# conservative rather than read a masked region as healthy.
+_MAKEUP_INSTRUCTION = (
+    " The user has indicated they are wearing makeup today. Follow the "
+    "'Expression and makeup' section of the system prompt: treat foundation, "
+    "concealer, blush, bronzer/contour and lip color as confounders that may "
+    "hide signals; do not report a masked signal as reassuringly absent; "
+    "prefer lower severity and a more conservative score; and state clearly "
+    "in the reasoning that makeup may be masking signals and the result is "
+    "less certain."
+)
+
+
+def _user_instruction(lang: str, makeup: bool = False) -> str:
+    """Build the per-request user instruction, language- and makeup-aware."""
+    parts = [_BASE_USER_INSTRUCTION]
     if lang == "zh":
-        return _BASE_USER_INSTRUCTION + _ZH_LANGUAGE_INSTRUCTION
-    return _BASE_USER_INSTRUCTION
+        parts.append(_ZH_LANGUAGE_INSTRUCTION)
+    if makeup:
+        parts.append(_MAKEUP_INSTRUCTION)
+    return "".join(parts)
 
 
 @lru_cache(maxsize=1)
@@ -73,12 +90,18 @@ def _load_system_prompt() -> str:
         return ""
 
 
-async def analyze_image(image_bytes: bytes, lang: str = "en") -> Analysis:
+async def analyze_image(
+    image_bytes: bytes, lang: str = "en", makeup: bool = False
+) -> Analysis:
     """Run vision analysis on a raw uploaded image.
 
     `lang` ('en' or 'zh') selects the language of the human-readable output
     (note / reasoning / recommendation text). Signal slugs and enum values
     are always English regardless of `lang`.
+
+    `makeup` is the user's self-declaration that they are wearing makeup;
+    when true the model is told to treat cosmetics as confounders and score
+    conservatively (see the prompt's 'Expression and makeup' section).
 
     Always returns a valid Analysis; never raises. On any failure path
     we log and fall back to ``_stub_analysis()``.
@@ -97,7 +120,7 @@ async def analyze_image(image_bytes: bytes, lang: str = "en") -> Analysis:
 
     # 3. Real Claude Vision call (with fallback on any error)
     try:
-        return await _call_claude(jpeg_bytes, media_type, lang)
+        return await _call_claude(jpeg_bytes, media_type, lang, makeup)
     except _AuthError as exc:
         logger.error("Claude auth failed (%s); check ANTHROPIC_API_KEY.", exc)
         return _stub_analysis(
@@ -126,7 +149,7 @@ class _ParseError(Exception):
 
 
 async def _call_claude(
-    jpeg_bytes: bytes, media_type: str, lang: str = "en"
+    jpeg_bytes: bytes, media_type: str, lang: str = "en", makeup: bool = False
 ) -> Analysis:
     """Call Claude Vision with the selfie and return a parsed Analysis.
 
@@ -171,7 +194,10 @@ async def _call_claude(
                                 "data": b64,
                             },
                         },
-                        {"type": "text", "text": _user_instruction(lang)},
+                        {
+                            "type": "text",
+                            "text": _user_instruction(lang, makeup),
+                        },
                     ],
                 }
             ],

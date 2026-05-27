@@ -76,6 +76,13 @@ const en: Record<string, string> = {
   "capture.backfillPickFirst": "Pick a date first, then choose the photo.",
   "capture.errorTitle": "Couldn't analyze the photo.",
   "capture.seeHistory": "See history →",
+  "capture.makeupLabel": "I'm wearing makeup today",
+  "capture.makeupHint":
+    "Makeup can hide or fake signals — the analysis will be more cautious " +
+    "and less certain.",
+  "capture.tip":
+    "Tip: face the camera in even lighting with a relaxed, neutral " +
+    "expression — a smile can distort the reading.",
 
   // result
   "result.zoneGreen": "Healthy range",
@@ -224,6 +231,10 @@ const zh: Record<string, string> = {
   "capture.backfillPickFirst": "请先选择日期，再选择照片。",
   "capture.errorTitle": "无法分析这张照片。",
   "capture.seeHistory": "查看历史 →",
+  "capture.makeupLabel": "我今天化了妆",
+  "capture.makeupHint": "化妆可能遮盖或伪造信号——分析会更谨慎，结果也更不确定。",
+  "capture.tip":
+    "小提示：正对镜头、光线均匀，并保持放松的中性表情——微笑会让结果失真。",
 
   // result
   "result.zoneGreen": "健康范围",

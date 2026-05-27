@@ -153,6 +153,12 @@ async def analyze(
         Form(description="Language for human-readable output ('en' or 'zh'). "
                          "Signal slugs and enum values stay English."),
     ] = "en",
+    makeup: Annotated[
+        bool,
+        Form(description="User self-declaration that they are wearing makeup. "
+                         "When true the model treats cosmetics as confounders "
+                         "and scores more conservatively."),
+    ] = False,
 ) -> AnalyzeResponse:
     """
     Accept a selfie, run facial-biomarker analysis via Claude Vision,
@@ -210,7 +216,7 @@ async def analyze(
 
     # 1. Vision analysis — image bytes leave our process only as a base64
     #    payload to Anthropic's API (see services/vision.py).
-    analysis = await analyze_image(image_bytes, lang)
+    analysis = await analyze_image(image_bytes, lang, makeup)
 
     # 2. Persist + trend — only for signed-in users. A guest gets a one-off
     #    result: nothing is stored, and there is no per-user history to

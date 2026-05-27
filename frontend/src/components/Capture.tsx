@@ -35,6 +35,8 @@ export default function Capture() {
   const [response, setResponse] = useState<AnalyzeResponse | null>(null);
   // Date for backfilling a historical photo (empty = none chosen yet).
   const [backfillDate, setBackfillDate] = useState("");
+  // User self-declaration that they're wearing makeup today.
+  const [makeup, setMakeup] = useState(false);
 
   // Always release the camera when the component unmounts.
   useEffect(() => {
@@ -118,7 +120,7 @@ export default function Capture() {
     setError(null);
     setPreview(URL.createObjectURL(file));
     try {
-      const out = await api.analyze(file, capturedOn, lang);
+      const out = await api.analyze(file, capturedOn, lang, makeup);
       setResponse(out);
       setMode("done");
     } catch (e) {
@@ -279,6 +281,26 @@ export default function Capture() {
           className="hidden"
           onChange={onPick}
         />
+
+        {/* Capture-quality controls — reduce makeup / expression bias. */}
+        <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
+          <label className="flex items-start gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={makeup}
+              disabled={busy}
+              onChange={(e) => setMakeup(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-slate-300"
+            />
+            <span>
+              {t("capture.makeupLabel")}
+              <span className="mt-0.5 block text-xs text-slate-400">
+                {t("capture.makeupHint")}
+              </span>
+            </span>
+          </label>
+          <p className="text-xs text-slate-500">{t("capture.tip")}</p>
+        </div>
 
         <p className="mt-4 text-xs text-slate-500">
           {t("capture.privacyLead")}{" "}

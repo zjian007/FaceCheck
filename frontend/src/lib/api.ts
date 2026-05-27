@@ -107,8 +107,16 @@ export const api = {
    *                   historical photo. Omit for a normal "today" check-in.
    * @param lang       UI language ('en' | 'zh') — the backend writes the
    *                   human-readable analysis text in this language.
+   * @param makeup     User self-declaration of wearing makeup; makes the
+   *                   model treat cosmetics as confounders and score more
+   *                   conservatively.
    */
-  analyze: (photo: Blob, capturedOn?: string, lang = "en") => {
+  analyze: (
+    photo: Blob,
+    capturedOn?: string,
+    lang = "en",
+    makeup = false,
+  ) => {
     const fd = new FormData();
     // The filename matters less than the content-type; backend checks the
     // latter. We pick .jpg unless the blob already declares its type.
@@ -116,6 +124,7 @@ export const api = {
     fd.append("photo", photo, `selfie.${ext}`);
     if (capturedOn) fd.append("captured_on", capturedOn);
     fd.append("lang", lang);
+    fd.append("makeup", makeup ? "true" : "false");
     return request<AnalyzeResponse>("/analyze", { method: "POST", body: fd });
   },
 

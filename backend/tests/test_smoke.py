@@ -9,7 +9,12 @@ from PIL import Image
 
 from app.main import app
 from app.services.trend import detect_trend
-from app.services.vision import _extract_json, _stub_analysis, analyze_image
+from app.services.vision import (
+    _extract_json,
+    _stub_analysis,
+    _user_instruction,
+    analyze_image,
+)
 from app.utils.image import preprocess, MAX_SIDE
 
 
@@ -166,6 +171,15 @@ def test_stub_includes_reason_when_provided() -> None:
     assert "boom" in a.signals[0].note
 
 
+def test_user_instruction_makeup_flag() -> None:
+    """The makeup flag appends conservative-scoring guidance; off by default."""
+    plain = _user_instruction("en", makeup=False)
+    with_makeup = _user_instruction("en", makeup=True)
+    assert "makeup" not in plain.lower()
+    assert "makeup" in with_makeup.lower()
+    assert len(with_makeup) > len(plain)
+
+
 # ---- Auth ----
 # These run against the throwaway SQLite DB set up by tests/conftest.py.
 
@@ -303,3 +317,12 @@ def test_analyze_accepts_lang_param() -> None:
     body = r.json()
     assert 1.0 <= body["analysis"]["score"] <= 10.0
     assert body["alert"]["triggered"] is False
+
+
+def test_analyze_accepts_makeup_param() -> None:
+    """/analyze accepts a `makeup` form field and still returns a valid
+    score. The flag changes the model instruction, not the response shape."""
+    files = {"photo": ("selfie.png", _make_png((100, 100)), "image/png")}
+    r = client.post("/analyze", files=files, data={"makeup": "true"})
+    assert r.status_code == 200, r.text
+    assert 1.0 <= r.json()["analysis"]["score"] <= 10.0
