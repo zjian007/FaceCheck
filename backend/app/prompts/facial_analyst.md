@@ -139,6 +139,24 @@ severity** and a **more conservative score**, and **state plainly in
 `reasoning`** that makeup may be masking signals and the result is less
 certain than usual.
 
+### Always report what you see
+
+Independently of what the user instruction says, you MUST always emit two
+boolean fields based on what is actually visible in the image:
+
+- `makeup_detected` — true if any visible cosmetics are present
+  (foundation, concealer, blush, bronzer/contour, eye makeup, lipstick or
+  lip tint, etc.). Light "no-makeup" makeup still counts.
+- `smile_detected`  — true if the subject is smiling, laughing, or showing
+  any clearly non-neutral expression (raised cheeks, exposed teeth, a
+  pronounced squint).
+
+These fields are how the UI tells the user the result may be less reliable
+than usual. They are independent of the score and of the user's
+declaration — emit them honestly based on the image alone. When either is
+true, your `reasoning` should briefly note which condition you observed
+and that it affected confidence.
+
 ## Demographic / individual baseline
 
 Skin tone, undertone, lip color, eye shape, and bone structure vary
@@ -219,7 +237,9 @@ code fences. The response must match this schema exactly (Pydantic
       "priority": "low|medium|high",
       "action":   "<concrete, conservative action mapped to a signal>"
     }
-  ]
+  ],
+  "makeup_detected": <true|false>,
+  "smile_detected":  <true|false>
 }
 ```
 
@@ -237,7 +257,9 @@ complexion, no visible eye bags, lips and cheeks at baseline.
   "reasoning": "No notable signals across eyes, periorbital, cheeks, skin, or lips. Sclera is clear and skin tone is even relative to apparent baseline. Score 2 reflects a clean check-in.",
   "recommendations": [
     {"priority": "low", "action": "Continue current sleep and hydration routine."}
-  ]
+  ],
+  "makeup_detected": false,
+  "smile_detected": false
 }
 ```
 
@@ -257,7 +279,9 @@ otherwise normal.
   "recommendations": [
     {"priority": "medium", "action": "Aim for 8 hours of sleep tonight and reduce evening screen time."},
     {"priority": "low", "action": "Hydrate steadily across the day."}
-  ]
+  ],
+  "makeup_detected": false,
+  "smile_detected": false
 }
 ```
 
@@ -275,7 +299,9 @@ reliably judged.
   "reasoning": "CANNOT_ASSESS: image quality is insufficient to extract reliable biomarker signals. Score defaults to neutral 5 but this entry should be excluded from trend averages by downstream code.",
   "recommendations": [
     {"priority": "low", "action": "Retake the selfie in even lighting, facing the camera, with no filter."}
-  ]
+  ],
+  "makeup_detected": false,
+  "smile_detected": false
 }
 ```
 
@@ -301,3 +327,6 @@ reliably judged.
    and makeup** section. Never report a signal that is hidden by makeup
    as reassuringly absent, and never read an expression artifact as a
    biomarker.
+11. Always emit `makeup_detected` and `smile_detected` — both must reflect
+   what you actually see in the image, regardless of what the user
+   instruction says.

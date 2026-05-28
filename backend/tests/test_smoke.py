@@ -180,6 +180,15 @@ def test_user_instruction_makeup_flag() -> None:
     assert len(with_makeup) > len(plain)
 
 
+def test_analysis_has_detection_fields_default_false() -> None:
+    """The schema-level detection flags default to False so older model
+    responses (without the keys) still validate, and the stub never
+    spuriously triggers the UI caveat banner."""
+    a = _stub_analysis()
+    assert a.makeup_detected is False
+    assert a.smile_detected is False
+
+
 # ---- Auth ----
 # These run against the throwaway SQLite DB set up by tests/conftest.py.
 

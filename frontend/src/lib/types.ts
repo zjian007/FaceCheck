@@ -36,6 +36,11 @@ export interface Analysis {
   signals: Signal[];
   reasoning: string;
   recommendations: Recommendation[];
+  // AI-side detection — set by the backend so the UI can warn the user
+  // that the score is less reliable than usual. Optional for backward
+  // compat with older responses.
+  makeup_detected?: boolean;
+  smile_detected?: boolean;
 }
 
 export interface Alert {

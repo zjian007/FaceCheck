@@ -57,8 +57,32 @@ export default function Result({
   const { analysis, alert } = response;
   const zone = zoneFor(analysis.score);
 
+  // AI-side detection of capture-quality issues. When the model sees makeup
+  // or a non-neutral expression, we still show the score but warn the user
+  // that the reading is less reliable than usual.
+  const showMakeupCaveat = analysis.makeup_detected ?? false;
+  const showSmileCaveat = analysis.smile_detected ?? false;
+  const caveatKey =
+    showMakeupCaveat && showSmileCaveat
+      ? "result.caveatBoth"
+      : showMakeupCaveat
+        ? "result.caveatMakeup"
+        : showSmileCaveat
+          ? "result.caveatSmile"
+          : null;
+
   return (
     <div className="space-y-5">
+      {caveatKey && (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+        >
+          <p className="font-semibold">{t("result.caveatTitle")}</p>
+          <p className="mt-1">{t(caveatKey)}</p>
+        </div>
+      )}
+
       {alert.triggered && (
         <div
           role="alert"

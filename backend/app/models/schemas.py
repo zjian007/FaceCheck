@@ -52,6 +52,25 @@ class Analysis(BaseModel):
         ),
     )
     recommendations: list[Recommendation] = Field(default_factory=list)
+    # ----- Capture-quality detection -----
+    # The model also reports whether it saw makeup or a non-neutral expression
+    # in the photo. The score is still returned as-is; these flags let the
+    # frontend show a "result may be less accurate" caveat banner. Defaults
+    # are False so older model responses (without these keys) still validate.
+    makeup_detected: bool = Field(
+        default=False,
+        description=(
+            "True when the model sees visible cosmetics in the photo (foundation, "
+            "concealer, blush, eye makeup, lipstick, etc.)."
+        ),
+    )
+    smile_detected: bool = Field(
+        default=False,
+        description=(
+            "True when the model sees a non-neutral expression — smile, laugh, "
+            "or pronounced squint."
+        ),
+    )
 
 
 # ---------- API responses ----------

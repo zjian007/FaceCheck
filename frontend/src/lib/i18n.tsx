@@ -104,6 +104,16 @@ const en: Record<string, string> = {
   "result.viewHistory": "View history",
   "result.newPhoto": "New photo",
   "result.submittedAlt": "Submitted selfie",
+  "result.caveatTitle": "Result may be less accurate",
+  "result.caveatMakeup":
+    "Makeup was detected in this photo — cosmetics can hide or fake " +
+    "biomarker signals, so the score is less reliable than usual.",
+  "result.caveatSmile":
+    "A smile or non-neutral expression was detected — this can distort " +
+    "biomarker readings, so the score is less reliable than usual.",
+  "result.caveatBoth":
+    "Both makeup and a smile were detected — both can affect the reading, " +
+    "so the score is less reliable than usual.",
 
   // severity / priority badges
   "severity.mild": "mild",
@@ -255,6 +265,13 @@ const zh: Record<string, string> = {
   "result.viewHistory": "查看历史",
   "result.newPhoto": "重新拍摄",
   "result.submittedAlt": "已提交的自拍",
+  "result.caveatTitle": "结果可能不准确",
+  "result.caveatMakeup":
+    "图中检测到化妆——彩妆可能遮盖或伪造生物标志物信号，本次结果的可靠性较低。",
+  "result.caveatSmile":
+    "检测到微笑或非中性表情——这可能让生物标志物的读数失真，本次结果的可靠性较低。",
+  "result.caveatBoth":
+    "图中同时检测到化妆和微笑——两者都会影响读数，本次结果的可靠性较低。",
 
   // severity / priority badges
   "severity.mild": "轻度",
